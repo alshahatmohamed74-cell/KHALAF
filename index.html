@@ -44,6 +44,8 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
 .menu{display:flex;flex-wrap:wrap;gap:14px;margin-top:24px}
 .menu button{flex:1 1 240px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:32px 16px;border:0;border-radius:18px;color:#fff;background:linear-gradient(135deg,#0f6b66,#0b4a52);box-shadow:0 10px 24px rgba(11,74,82,.25)}
 .menu button+button{background:linear-gradient(135deg,#8a6420,#6b4a12)}
+.menu button+button+button{background:linear-gradient(135deg,#33557a,#223b58)}
+#cash[hidden]{display:none!important}
 .menu span{font-size:36px;line-height:1}.menu b{font:700 21px var(--head)}.menu small{font-size:13px;opacity:.85}
 [hidden]{display:none!important}
 </style>
@@ -73,8 +75,15 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
     <div id="menu" class="menu">
       <button type="button" id="goAdd"><span aria-hidden="true">＋</span><b>إضافة عميل</b><small>سجل عميل جديد</small></button>
       <button type="button" id="goList"><span aria-hidden="true">☰</span><b>العملاء الحاليين</b><small id="count"></small></button>
+      <button type="button" id="goCash"><span aria-hidden="true">▤</span><b>يومية خزنة</b><small id="cashToday"></small></button>
     </div>
     <div id="homeBack" class="row" hidden><button type="button" id="toMenu">→ الرئيسية</button></div>
+    <div id="cash" style="display:flex;flex-direction:column;gap:16px" hidden>
+      <h2>يومية خزنة</h2>
+      <label style="flex:none">اليوم<input id="kDate" type="date"></label>
+      <div class="total"><span class="muted">إجمالي إيصالات استلام النقدية</span><b id="kTotal" class="num"></b><span class="muted" id="kSum"></span></div>
+      <div class="scroll"><table><thead><tr><th>الوقت</th><th>العميل</th><th>طريقة الدفع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody id="kRows"></tbody></table></div>
+    </div>
     <form id="newCust" class="box row" style="align-items:end" hidden>
       <label>اسم العميل<input id="cName" required maxlength="100"></label>
       <label>التليفون (اختياري)<input id="cPhone" inputmode="tel" maxlength="30"></label>
@@ -92,7 +101,7 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
     <div><h2 id="dName"></h2><div class="muted" id="dPhone"></div></div>
     <div class="total"><span class="muted" id="dLabel"></span><b id="dBal" class="num"></b><span class="muted" id="dSum"></span></div>
     <form id="sale" class="box row" style="align-items:end">
-      <strong style="flex-basis:100%">بضاعة أخدها العميل</strong>
+      <strong style="flex-basis:100%">فاتورة مبيعات</strong>
       <label style="flex-basis:200px">الصنف<input id="sItem" list="items" required maxlength="100" autocomplete="off"></label>
       <label>الكمية<input id="sQty" inputmode="decimal" required></label>
       <label>سعر الوحدة<input id="sPrice" inputmode="decimal" required></label>
@@ -102,7 +111,7 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
     </form>
     <datalist id="items"></datalist>
     <form id="pay" class="box row" style="align-items:end">
-      <strong style="flex-basis:100%">دفعة من العميل</strong>
+      <strong style="flex-basis:100%">إيصال استلام نقدية</strong>
       <label>المبلغ<input id="pAmt" inputmode="decimal" required></label>
       <label style="flex-basis:180px">طريقة الدفع<select id="pMethod" required>
         <option value="">اختار…</option><option value="cash">كاش</option>
@@ -141,7 +150,7 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let view="",sb,custs=[],ents=[],current=null,ready=false,armed=null,queue=Promise.resolve();
+let view="",names={},sb,custs=[],ents=[],current=null,ready=false,armed=null,queue=Promise.resolve();
 const dl={save:async({filename,data})=>{
   const blob=data instanceof Blob?data:new Blob([data],{type:"text/csv;charset=utf-8"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();
@@ -156,7 +165,7 @@ const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*6000
 
 const METHODS={cash:"كاش",vodafone:"فودافون كاش",instapay:"إنستاباي",bank:"تحويل بنكي"};
 const timeOf=e=>new Date(e.created_at).toLocaleTimeString("ar-EG-u-nu-latn",{hour:"2-digit",minute:"2-digit"});
-const payText=e=>"دفعة"+(e.method?" ("+METHODS[e.method]+")":"")+(e.note?" - "+e.note:"");
+const payText=e=>"إيصال استلام نقدية"+(e.method?" ("+METHODS[e.method]+")":"")+(e.note?" - "+e.note:"");
 function byMethod(es){
   const m={};es.forEach(e=>{if(e.type==="pay"){const k=e.method||"none";m[k]=(m[k]||0)+e.amount}});
   return Object.entries(m).map(([k,v])=>[METHODS[k]||"غير محدد",money(v)]);
@@ -181,7 +190,18 @@ function render(){
   $("stmt").hidden=!current;
   $("names").textContent="";custs.forEach(c=>{const o=el("option");o.value=c.name;$("names").append(o)});
 }
+const receipts=day=>ents.filter(e=>e.type==="pay"&&e.date===day).sort((a,b)=>a.created_at.localeCompare(b.created_at));
+const sum=es=>es.reduce((t,e)=>t+e.amount,0);
+function renderCash(){
+  const es=receipts($("kDate").value||today()),body=$("kRows");body.textContent="";
+  $("kTotal").textContent=money(sum(es))+" ج.م";
+  $("kSum").textContent="عدد الإيصالات: "+es.length+byMethod(es).map(([k,v])=>" · "+k+" "+v).join("");
+  es.forEach(e=>{const tr=el("tr");tr.append(el("td",timeOf(e),"num"),el("td",names[e.customer_id]||"","wide"),el("td",METHODS[e.method]||"غير محدد"),el("td",money(e.amount),"num"),el("td",e.note||""));body.append(tr)});
+  if(!es.length){const tr=el("tr"),td=el("td","مفيش إيصالات في اليوم ده.","muted");td.colSpan=5;tr.append(td);body.append(tr)}
+}
 function renderHome(){
+  $("cash").hidden=view!=="cash";if(view==="cash")renderCash();
+  $("cashToday").textContent="النهارده: "+money(sum(receipts(today())))+" ج.م";
   const q=$("search").value.trim();
   const rows=custs.map(c=>({c,t:totals(entriesOf(c.id))}));
   $("menu").hidden=!!view;$("homeBack").hidden=!view;$("newCust").hidden=view!=="add";$("search").hidden=$("list").hidden=view!=="list";
@@ -274,6 +294,8 @@ $("back").onclick=()=>{current=null;armed=null;render()};
 $("search").oninput=render;
 $("goAdd").onclick=()=>{view="add";$("cMsg").textContent="";render();$("cName").focus()};
 $("goList").onclick=()=>{view="list";$("search").value="";render()};
+$("goCash").onclick=()=>{view="cash";$("kDate").value=today();render()};
+$("kDate").onchange=render;
 $("toMenu").onclick=()=>{view="";render()};
 $("export").onclick=async()=>{
   const cell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
@@ -382,14 +404,14 @@ async function all(table){
   const out=[];
   for(let from=0;;from+=1000){
     let q=sb.from(table).select("*").order("id").range(from,from+999);
-    q=q.eq("deleted",false);
+    if(table==="entries")q=q.eq("deleted",false);
     const{data,error}=await q;if(error)throw error;
     out.push(...data);if(data.length<1000)return out;
   }
 }
 async function load(){
   const[c,e]=await Promise.all([all("customers"),all("entries")]);
-  custs=c;ents=e.map(x=>({...x,amount:Number(x.amount),qty:x.qty==null?null:Number(x.qty),price:x.price==null?null:Number(x.price)}));
+  names=Object.fromEntries(c.map(x=>[x.id,x.deleted?x.name+" (محذوف)":x.name]));custs=c.filter(x=>!x.deleted);ents=e.map(x=>({...x,amount:Number(x.amount),qty:x.qty==null?null:Number(x.qty),price:x.price==null?null:Number(x.price)}));
   ready=true;fail("");render();
 }
 const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قادرين نحدث البيانات. اتأكد من النت."))};
