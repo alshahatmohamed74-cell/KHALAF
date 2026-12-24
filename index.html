@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KHALAF COMPANY</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alexandria:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<style>
+/* دفتر حسابات: ملخص ثم قائمة عملاء ثم كشف حساب */
+:root{--bg:#f2f5f4;--card:#fff;--ink:#14272b;--muted:#5b6f72;--line:#d5dfde;--accent:#0f6b66;--on:#fff;--due:#a8391f;--paid:#1d7a45;
+--body:"IBM Plex Sans Arabic",Tahoma,sans-serif;--head:"Alexandria","IBM Plex Sans Arabic",Tahoma,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1718;--card:#152123;--ink:#e5efee;--muted:#93a8a9;--line:#2a3b3d;--accent:#4cc2b8;--on:#06201e;--due:#ff917a;--paid:#66d093;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1718;--card:#152123;--ink:#e5efee;--muted:#93a8a9;--line:#2a3b3d;--accent:#4cc2b8;--on:#06201e;--due:#ff917a;--paid:#66d093;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 var(--body)}
+.wrap{max-width:900px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px;display:flex;flex-direction:column;gap:16px}
+h1,h2{font-family:var(--head);margin:0;line-height:1.4}h1{font-size:24px}h2{font-size:19px;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.between{justify-content:space-between}
+button{font:600 14px var(--body);border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:9px 14px;cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on)}
+button.link{border:0;background:none;color:var(--muted);padding:4px 6px;font-weight:500}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+select,input{font:15px var(--body);width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1 1 130px;min-width:0}
+.total{border-block:3px double var(--accent);padding-block:12px}
+.total b{display:block;font:700 30px var(--head);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted);font-size:13px}
+.due{color:var(--due)}.paid{color:var(--paid)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
+.list{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.list button{display:flex;justify-content:space-between;gap:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:start;padding:13px 14px;font-weight:500}
+.list button:last-child{border-bottom:0}
+.list span:first-child{min-width:0;overflow-wrap:anywhere}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 10px;text-align:start;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
+td.wide{min-width:130px;overflow-wrap:anywhere}
+.msg{color:var(--due);font-size:13px;min-height:1.2em}
+body{margin:0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap" dir="rtl" lang="ar">
+  <div class="row between"><div><h1 dir="ltr">KHALAF COMPANY</h1><div class="muted">حسابات العملاء</div></div><div class="row"><button id="export" hidden>تنزيل ملف Excel (CSV)</button><button id="logout" hidden>خروج</button></div></div>
+  <div id="status" class="box" role="status" hidden></div>
+  <form id="login" class="box row" style="align-items:end" hidden>
+    <strong style="flex-basis:100%">تسجيل الدخول</strong>
+    <label>الإيميل<input id="lEmail" type="email" required autocomplete="username"></label>
+    <label>الباسورد<input id="lPass" type="password" required autocomplete="current-password"></label>
+    <button class="primary">دخول</button>
+    <div class="msg" id="lMsg" style="flex-basis:100%"></div>
+  </form>
+
+  <section id="home" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="total"><span class="muted">إجمالي المستحق على العملاء</span><b id="grand" class="num"></b></div>
+    <form id="newCust" class="box row" style="align-items:end">
+      <label>اسم العميل<input id="cName" required maxlength="100"></label>
+      <label>التليفون (اختياري)<input id="cPhone" inputmode="tel" maxlength="30"></label>
+      <label>رصيد قديم عليه (اختياري)<input id="cOpen" inputmode="decimal"></label>
+      <button class="primary">إضافة عميل</button>
+      <div class="msg" id="cMsg" style="flex-basis:100%"></div>
+    </form>
+    <div id="slot"></div>
+    <input id="search" type="search" placeholder="ابحث عن عميل…" aria-label="بحث">
+    <div id="list" class="list"></div>
+  </section>
+
+  <section id="detail" hidden style="display:flex;flex-direction:column;gap:16px">
+    <div class="row"><button id="back">→ كل العملاء</button></div>
+    <div><h2 id="dName"></h2><div class="muted" id="dPhone"></div></div>
+    <div class="total"><span class="muted" id="dLabel"></span><b id="dBal" class="num"></b><span class="muted" id="dSum"></span></div>
+    <form id="sale" class="box row" style="align-items:end">
+      <strong style="flex-basis:100%">بضاعة أخدها العميل</strong>
+      <label style="flex-basis:200px">الصنف<input id="sItem" list="items" required maxlength="100" autocomplete="off"></label>
+      <label>الكمية<input id="sQty" inputmode="decimal" required></label>
+      <label>سعر الوحدة<input id="sPrice" inputmode="decimal" required></label>
+      <label>التاريخ<input id="sDate" type="date" required></label>
+      <div style="flex-basis:100%" class="row between"><span>الإجمالي: <b id="sTotal" class="num">0.00</b></span><button class="primary">إضافة على الحساب</button></div>
+      <div class="msg" id="sMsg" style="flex-basis:100%"></div>
+    </form>
+    <datalist id="items"></datalist>
+    <form id="pay" class="box row" style="align-items:end">
+      <strong style="flex-basis:100%">دفعة من العميل</strong>
+      <label>المبلغ<input id="pAmt" inputmode="decimal" required></label>
+      <label>التاريخ<input id="pDate" type="date" required></label>
+      <label style="flex-basis:180px">ملاحظة (اختياري)<input id="pNote" maxlength="150"></label>
+      <button class="primary">تنزيل من الرصيد</button>
+      <div class="msg" id="pMsg" style="flex-basis:100%"></div>
+    </form>
+    <div id="slot2"></div>
+    <h2>كل حركات العميل</h2>
+    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>الكمية</th><th>السعر</th><th>عليه</th><th>دفع</th><th>الرصيد</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+
+  <form id="stmt" class="box row" style="align-items:end" hidden>
+    <strong style="flex-basis:100%">سحب كشف حساب PDF</strong>
+    <label style="flex-basis:220px">العميل (اكتب الاسم أو اختاره)<input id="rName" list="names" required autocomplete="off"></label>
+    <label>من يوم<input id="rFrom" type="date" required></label>
+    <label>إلى يوم<input id="rTo" type="date" required></label>
+    <button class="primary">تنزيل كشف الحساب</button>
+    <div class="msg" id="rMsg" role="status" style="flex-basis:100%"></div>
+  </form>
+  <datalist id="names"></datalist>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let sb,custs=[],ents=[],current=null,ready=false,armed=null,queue=Promise.resolve();
+const dl={save:async({filename,data})=>{
+  const blob=data instanceof Blob?data:new Blob([data],{type:"text/csv;charset=utf-8"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}};
+
+const latin=s=>String(s).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/٫/g,".").replace(/[٬,\s]/g,"");
+const num=s=>{const t=latin(s);return /^\d+(\.\d+)?$/.test(t)?Number(t):NaN};
+const cents=x=>Math.round((x+Number.EPSILON)*100);
+const money=c=>(c/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+
+function entriesOf(cid){
+  return ents.filter(e=>e.customer_id===cid).sort((a,b)=>a.date.localeCompare(b.date)||a.created_at.localeCompare(b.created_at));
+}
+function totals(es){let s=0,p=0;es.forEach(e=>e.type==="pay"?p+=e.amount:s+=e.amount);return{s,p,bal:s-p}}
+const balText=b=>b>0?"عليه ":b<0?"له ":"خالص ";
+
+function el(tag,text,cls){const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n}
+
+function render(){
+  if(!ready)return;
+  $("status").hidden=true;
+  if(current&&!custs.some(c=>c.id===current))current=null;
+  $("home").style.display=current?"none":"flex";$("detail").style.display=current?"flex":"none";
+  $("home").hidden=!!current;$("detail").hidden=!current;
+  $("export").hidden=!dl||!custs.length;
+  current?renderDetail():renderHome();
+  const slot=$(current?"slot2":"slot");if($("stmt").parentNode!==slot)slot.append($("stmt"));
+  $("stmt").hidden=!custs.length;
+  $("names").textContent="";custs.forEach(c=>{const o=el("option");o.value=c.name;$("names").append(o)});
+}
+function renderHome(){
+  const q=$("search").value.trim();
+  let due=0;const rows=custs.map(c=>{const t=totals(entriesOf(c.id));if(t.bal>0)due+=t.bal;return{c,t}});
+  $("grand").textContent=money(due)+" ج.م";
+  const list=$("list");list.textContent="";
+  rows.filter(r=>r.c.name.includes(q)).sort((a,b)=>a.c.name.localeCompare(b.c.name,"ar")).forEach(({c,t})=>{
+    const b=el("button");b.type="button";
+    b.append(el("span",c.name),el("span",balText(t.bal)+(t.bal?money(Math.abs(t.bal)):""),"num "+(t.bal>0?"due":"paid")));
+    b.onclick=()=>{current=c.id;armed=null;$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sDate").value=$("pDate").value=today();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
+    list.append(b);
+  });
+  if(!list.children.length){const d=el("div",custs.length?"مفيش عميل بالاسم ده.":"لسه مفيش عملاء. ضيف أول عميل من الخانات اللي فوق.","muted");d.style.padding="16px";list.append(d)}
+}
+function renderDetail(){
+  const c=custs.find(x=>x.id===current),es=entriesOf(current),t=totals(es);
+  $("dName").textContent=c.name;$("dPhone").textContent=c.phone||"";
+  $("dLabel").textContent=t.bal>0?"الرصيد المطلوب منه":t.bal<0?"رصيد ليه عندك":"الحساب خالص";
+  $("dBal").textContent=money(Math.abs(t.bal))+" ج.م";$("dBal").className="num "+(t.bal>0?"due":"paid");
+  $("dSum").textContent="إجمالي اللي عليه "+money(t.s)+" · إجمالي المدفوع "+money(t.p);
+  const items=new Set();ents.forEach(e=>{if(e.type==="sale")items.add(e.item)});
+  $("items").textContent="";items.forEach(i=>{const o=el("option");o.value=i;$("items").append(o)});
+  const body=$("rows");body.textContent="";let run=0;
+  es.forEach(e=>{
+    run+=e.type==="pay"?-e.amount:e.amount;
+    const tr=el("tr");
+    const what=e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":"دفعة"+(e.note?" - "+e.note:"");
+    tr.append(el("td",e.date,"num"),el("td",what,"wide"),el("td",e.type==="sale"?String(e.qty):"","num"),el("td",e.type==="sale"?money(cents(e.price)):"","num"),
+      el("td",e.type!=="pay"?money(e.amount):"","num"),el("td",e.type==="pay"?money(e.amount):"","num paid"),el("td",money(run),"num"));
+    const b=el("button",armed===e.id?"تأكيد المسح؟":"مسح","link"+(armed===e.id?" due":""));b.type="button";
+    b.onclick=()=>{if(armed!==e.id){armed=e.id;render();return}armed=null;save(()=>sb.from("entries").update({deleted:true}).eq("id",e.id),"pMsg")};
+    const td=el("td");td.append(b);tr.append(td);body.append(tr);
+  });
+  if(!es.length){const tr=el("tr"),td=el("td","لسه مفيش حركات على الحساب.","muted");td.colSpan=8;tr.append(td);body.append(tr)}
+}
+
+function save(job,msgId){
+  const run=queue.then(async()=>{const r=await job();if(r&&r.error)throw r.error;await load()}).then(()=>true).catch(err=>{
+    $(msgId).textContent=err&&err.code==="23505"?"فيه عميل بنفس الاسم.":"ما اتحفظش، أو الشاشة ما اتحدثتش. اتأكد من النت وراجع الكشف قبل ما تعيد.";return false});
+  queue=run;return run;
+}
+const addEntry=(cid,entry)=>sb.from("entries").insert({...entry,customer_id:cid});
+function onSubmit(formId,fn){
+  $(formId).addEventListener("submit",async ev=>{
+    ev.preventDefault();const btn=ev.target.querySelector("button");if(btn.disabled)return;
+    btn.disabled=true;try{await fn()}finally{btn.disabled=false}
+  });
+}
+onSubmit("newCust",async()=>{
+  const name=$("cName").value.trim(),open=$("cOpen").value.trim(),v=open?num(open):0;$("cMsg").textContent="";
+  if(!name)return;
+  if(isNaN(v)){$("cMsg").textContent="الرصيد القديم لازم يكون رقم.";return}
+  if(custs.some(c=>c.name===name)){$("cMsg").textContent="فيه عميل بنفس الاسم.";return}
+  if(await save(async()=>{
+    const r=await sb.from("customers").insert({name,phone:$("cPhone").value.trim()}).select().single();
+    if(r.error)return r;
+    if(v>0)return addEntry(r.data.id,{type:"open",amount:cents(v),date:today()});
+  },"cMsg"))$("newCust").reset();
+});
+const saleTotal=()=>{const q=num($("sQty").value),p=num($("sPrice").value);return isNaN(q*p)?0:cents(q*p)};
+["sQty","sPrice"].forEach(i=>$(i).addEventListener("input",()=>$("sTotal").textContent=money(saleTotal())));
+onSubmit("sale",async()=>{
+  const item=$("sItem").value.trim(),qty=num($("sQty").value),price=num($("sPrice").value),date=$("sDate").value,cid=current;$("sMsg").textContent="";
+  if(!item||!(qty>0)||!(price>0)){$("sMsg").textContent="اكتب الصنف، والكمية والسعر أرقام أكبر من صفر.";return}
+  if(await save(()=>addEntry(cid,{type:"sale",item,qty,price,amount:saleTotal(),date}),"sMsg")){["sItem","sQty","sPrice"].forEach(i=>$(i).value="");$("sTotal").textContent="0.00";$("sItem").focus()}
+});
+onSubmit("pay",async()=>{
+  const v=num($("pAmt").value),date=$("pDate").value,note=$("pNote").value.trim(),cid=current;$("pMsg").textContent="";
+  if(!(v>0)){$("pMsg").textContent="اكتب المبلغ رقم أكبر من صفر.";return}
+  if(await save(()=>addEntry(cid,{type:"pay",amount:cents(v),note,date}),"pMsg")){$("pAmt").value="";$("pNote").value=""}
+});
+$("back").onclick=()=>{current=null;armed=null;render()};
+$("search").oninput=render;
+$("export").onclick=async()=>{
+  const cell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const rows=[["العميل","التليفون","التاريخ","البيان","الكمية","السعر","عليه","دفع","الرصيد"]];
+  custs.forEach(c=>{let run=0;entriesOf(c.id).forEach(e=>{run+=e.type==="pay"?-e.amount:e.amount;
+    rows.push([c.name,c.phone,e.date,e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":"دفعة "+(e.note||""),e.qty??"",e.price??"",e.type!=="pay"?e.amount/100:"",e.type==="pay"?e.amount/100:"",run/100])})});
+  try{await dl.save({filename:"accounts-"+today()+".csv",data:"\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")})}catch(e){}
+};
+const FONT='"IBM Plex Sans Arabic",Tahoma,sans-serif';
+const dmy=d=>d.split("-").reverse().join("/");
+const signed=b=>b?money(Math.abs(b))+(b>0?" عليه":" له"):"0.00";
+function statementData(cid,from,to){
+  let before=0;const rows=[];let debit=0,paid=0;
+  entriesOf(cid).forEach(e=>{
+    const d=e.type==="pay"?-e.amount:e.amount;
+    if(e.date<from)before+=d;else if(e.date<=to)rows.push(e);
+  });
+  let run=before;
+  const lines=rows.map(e=>{
+    const pay=e.type==="pay";run+=pay?-e.amount:e.amount;pay?paid+=e.amount:debit+=e.amount;
+    return[dmy(e.date),e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":"دفعة"+(e.note?" - "+e.note:""),
+      e.type==="sale"?String(e.qty):"",e.type==="sale"?money(cents(e.price)):"",pay?"":money(e.amount),pay?money(e.amount):"",signed(run)];
+  });
+  return{before,debit,paid,end:run,lines};
+}
+function drawPages(c,from,to,data){
+  const W=1240,H=1754,M=60,pages=[];let g,y;
+  const cols=[150,330,90,130,140,130,150];
+  const heads=["التاريخ","البيان","الكمية","السعر","عليه","دفع","الرصيد"];
+  function text(t,x,ty,size,bold,align,color){
+    g.font=(bold?"600 ":"400 ")+size+"px "+FONT;g.fillStyle=color||"#14272b";g.textAlign=align||"right";g.direction="rtl";g.fillText(t,x,ty);
+  }
+  function wrap(t,max){
+    g.font="400 21px "+FONT;const out=[];let line="";
+    for(const word of String(t).split(/\s+/)){
+      const next=line?line+" "+word:word;
+      if(g.measureText(next).width<=max){line=next;continue}
+      if(line)out.push(line);line="";
+      for(const ch of word){if(g.measureText(line+ch).width>max){out.push(line);line=""}line+=ch}
+    }
+    out.push(line);return out;
+  }
+  function rule(ry,w,color){g.fillStyle=color||"#d5dfde";g.fillRect(M,ry,W-2*M,w||1)}
+  function tableHead(){
+    g.fillStyle="#0f6b66";g.fillRect(M,y,W-2*M,50);let x=W-M;
+    heads.forEach((h,i)=>{text(h,x-cols[i]/2,y+33,21,true,"center","#fff");x-=cols[i]});y+=50;
+  }
+  function newPage(){
+    const cv=document.createElement("canvas");cv.width=W;cv.height=H;g=cv.getContext("2d");
+    g.fillStyle="#fff";g.fillRect(0,0,W,H);pages.push(cv);
+    text("KHALAF COMPANY",W/2,95,48,true,"center","#0f6b66");
+    text("كشف حساب عميل",W/2,142,28,true,"center");
+    rule(165,4,"#0f6b66");
+    text("العميل: "+c.name,W-M,215,26,true);
+    if(c.phone)text("التليفون: "+c.phone,W-M,255,22);
+    text("من "+dmy(from)+" إلى "+dmy(to),M,215,22,false,"left");
+    text("تاريخ الإصدار: "+dmy(today()),M,255,22,false,"left");
+    y=290;
+  }
+  newPage();
+  text("الرصيد قبل الفترة: "+signed(data.before),W-M,y+25,26,true);y+=50;
+  tableHead();
+  data.lines.forEach(row=>{
+    const item=wrap(row[1],cols[1]-20),h=Math.max(1,item.length)*30+18;
+    if(y+h>H-100){newPage();tableHead()}
+    let x=W-M;
+    row.forEach((v,i)=>{
+      if(i===1)item.forEach((l,k)=>text(l,x-10,y+32+k*30,21));
+      else text(v,x-cols[i]/2,y+32,20,false,"center");
+      x-=cols[i];
+    });
+    y+=h;rule(y);
+  });
+  if(!data.lines.length){text("لا توجد حركات في هذه الفترة",W/2,y+40,22,false,"center");y+=60}
+  if(y+230>H-100)newPage();
+  y+=30;
+  [["الرصيد قبل الفترة",signed(data.before)],["إجمالي المضاف على الحساب",money(data.debit)],["إجمالي المدفوع (تنزيل)",money(data.paid)]]
+    .forEach(([k,v])=>{text(k,W-M,y+26,24);text(v+" ",M,y+26,24,true,"left");y+=44});
+  rule(y,3,"#0f6b66");y+=46;
+  text("الرصيد في آخر الفترة",W-M,y,30,true);
+  text(signed(data.end)+" ج.م",M,y,32,true,"left",data.end>0?"#a8391f":"#1d7a45");
+  pages.forEach((cv,i)=>{g=cv.getContext("2d");text("صفحة "+(i+1)+" من "+pages.length,W/2,H-45,18,false,"center","#5b6f72")});
+  return pages;
+}
+onSubmit("stmt",async()=>{
+  const msg=$("rMsg"),name=$("rName").value.trim(),from=$("rFrom").value,to=$("rTo").value;msg.textContent="";
+  const found=custs.filter(c=>c.name===name);
+  const near=found.length?found:custs.filter(c=>c.name.includes(name));
+  if(near.length!==1){msg.textContent=near.length?"فيه أكتر من عميل بالاسم ده، اختار من القائمة.":"مفيش عميل بالاسم ده.";return}
+  if(from>to){msg.textContent="تاريخ البداية لازم يكون قبل تاريخ النهاية.";return}
+  if(!dl){msg.textContent="التنزيل مش متاح هنا. افتح البرنامج من claude.ai.";return}
+  if(!window.jspdf){msg.textContent="أداة الـ PDF ما اتحملتش. اتأكد من النت وافتح البرنامج تاني.";return}
+  const c=near[0];
+  try{
+    try{await Promise.all([400,600].map(w=>document.fonts.load(w+" 20px "+FONT,"حساب")))}catch(e){}
+    const pdf=new window.jspdf.jsPDF({unit:"pt",format:"a4",compress:true});
+    drawPages(c,from,to,statementData(c.id,from,to)).forEach((cv,i)=>{if(i)pdf.addPage();pdf.addImage(cv.toDataURL("image/jpeg",.92),"JPEG",0,0,595.28,841.89)});
+    const safe=c.name.replace(/[^\p{L}\p{N} ._-]/gu,"").trim()||"customer";
+    await dl.save({filename:"كشف حساب "+safe+" "+from+" "+to+".pdf",data:pdf.output("blob")});
+  }catch(e){msg.textContent=e&&e.code==="declined"?"":"ما قدرناش ننزل الملف، جرب تاني."}
+});
+$("rFrom").value=today().slice(0,8)+"01";$("rTo").value=today();
+function fail(t){$("status").hidden=!t;$("status").textContent=t}
+async function all(table){
+  const out=[];
+  for(let from=0;;from+=1000){
+    let q=sb.from(table).select("*").order("id").range(from,from+999);
+    if(table==="entries")q=q.eq("deleted",false);
+    const{data,error}=await q;if(error)throw error;
+    out.push(...data);if(data.length<1000)return out;
+  }
+}
+async function load(){
+  const[c,e]=await Promise.all([all("customers"),all("entries")]);
+  custs=c;ents=e.map(x=>({...x,amount:Number(x.amount),qty:x.qty==null?null:Number(x.qty),price:x.price==null?null:Number(x.price)}));
+  ready=true;fail("");render();
+}
+const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قادرين نحدث البيانات. اتأكد من النت."))};
+function signedOut(){
+  ready=false;custs=[];ents=[];current=null;fail("");
+  ["home","detail"].forEach(i=>{$(i).hidden=true;$(i).style.display="none"});
+  ["stmt","export","logout"].forEach(i=>$(i).hidden=true);$("login").hidden=false;
+}
+async function signedIn(){
+  $("login").hidden=true;$("logout").hidden=false;fail("جاري تحميل البيانات…");
+  try{
+    const{data,error}=await sb.rpc("is_member");if(error)throw error;
+    if(!data){fail("الإيميل ده مش مضاف في جدول members.");return}
+    await load();
+  }catch(e){fail("حصلت مشكلة في التحميل. اتأكد من النت ومن إن ملف schema.sql اتشغل في Supabase.")}
+}
+onSubmit("login",async()=>{
+  $("lMsg").textContent="";
+  const{error}=await sb.auth.signInWithPassword({email:$("lEmail").value.trim(),password:$("lPass").value});
+  if(error){$("lMsg").textContent="الإيميل أو الباسورد غلط، أو مفيش اتصال.";return}
+  $("lPass").value="";await signedIn();
+});
+$("logout").onclick=async()=>{await sb.auth.signOut();signedOut()};
+(async()=>{
+  if(!window.supabase||!/^https:/.test(window.SUPABASE_URL||"")){fail("لازم تحط بيانات Supabase في ملف config.js الأول.");return}
+  sb=window.supabase.createClient(window.SUPABASE_URL,window.SUPABASE_KEY);
+  const{data}=await sb.auth.getSession();
+  data.session?await signedIn():signedOut();
+  setInterval(refresh,30000);document.addEventListener("visibilitychange",refresh);
+})();
+</script>
+</body>
+</html>
