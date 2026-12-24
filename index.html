@@ -87,7 +87,7 @@ body{margin:0}
       <label style="flex-basis:200px">الصنف<input id="sItem" list="items" required maxlength="100" autocomplete="off"></label>
       <label>الكمية<input id="sQty" inputmode="decimal" required></label>
       <label>سعر الوحدة<input id="sPrice" inputmode="decimal" required></label>
-      <label>التاريخ<input id="sDate" type="date" required></label>
+      <label>التاريخ (فاضي = النهارده)<input id="sDate" type="date"></label>
       <div style="flex-basis:100%" class="row between"><span>الإجمالي: <b id="sTotal" class="num">0.00</b></span><button class="primary">إضافة على الحساب</button></div>
       <div class="msg" id="sMsg" style="flex-basis:100%"></div>
     </form>
@@ -95,14 +95,18 @@ body{margin:0}
     <form id="pay" class="box row" style="align-items:end">
       <strong style="flex-basis:100%">دفعة من العميل</strong>
       <label>المبلغ<input id="pAmt" inputmode="decimal" required></label>
-      <label>التاريخ<input id="pDate" type="date" required></label>
+      <label style="flex-basis:180px">طريقة الدفع<select id="pMethod" required>
+        <option value="">اختار…</option><option value="cash">كاش</option>
+        <optgroup label="تحويل"><option value="vodafone">فودافون كاش</option><option value="instapay">إنستاباي</option><option value="bank">تحويل بنكي</option></optgroup>
+      </select></label>
+      <label>التاريخ (فاضي = النهارده)<input id="pDate" type="date"></label>
       <label style="flex-basis:180px">ملاحظة (اختياري)<input id="pNote" maxlength="150"></label>
       <button class="primary">تنزيل من الرصيد</button>
       <div class="msg" id="pMsg" style="flex-basis:100%"></div>
     </form>
     <div id="slot2"></div>
     <h2>كل حركات العميل</h2>
-    <div class="scroll"><table><thead><tr><th>التاريخ</th><th>البيان</th><th>الكمية</th><th>السعر</th><th>عليه</th><th>دفع</th><th>الرصيد</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>التاريخ والوقت</th><th>البيان</th><th>الكمية</th><th>السعر</th><th>عليه</th><th>دفع</th><th>الرصيد</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
   </section>
 
   <form id="stmt" class="box row" style="align-items:end" hidden>
@@ -133,6 +137,13 @@ const cents=x=>Math.round((x+Number.EPSILON)*100);
 const money=c=>(c/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
 
+const METHODS={cash:"كاش",vodafone:"فودافون كاش",instapay:"إنستاباي",bank:"تحويل بنكي"};
+const timeOf=e=>new Date(e.created_at).toLocaleTimeString("ar-EG-u-nu-latn",{hour:"2-digit",minute:"2-digit"});
+const payText=e=>"دفعة"+(e.method?" ("+METHODS[e.method]+")":"")+(e.note?" - "+e.note:"");
+function byMethod(es){
+  const m={};es.forEach(e=>{if(e.type==="pay"){const k=e.method||"none";m[k]=(m[k]||0)+e.amount}});
+  return Object.entries(m).map(([k,v])=>[METHODS[k]||"غير محدد",money(v)]);
+}
 function entriesOf(cid){
   return ents.filter(e=>e.customer_id===cid).sort((a,b)=>a.date.localeCompare(b.date)||a.created_at.localeCompare(b.created_at));
 }
@@ -161,7 +172,7 @@ function renderHome(){
   rows.filter(r=>r.c.name.includes(q)).sort((a,b)=>a.c.name.localeCompare(b.c.name,"ar")).forEach(({c,t})=>{
     const b=el("button");b.type="button";
     b.append(el("span",c.name),el("span",balText(t.bal)+(t.bal?money(Math.abs(t.bal)):""),"num "+(t.bal>0?"due":"paid")));
-    b.onclick=()=>{current=c.id;armed=null;$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sDate").value=$("pDate").value=today();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
+    b.onclick=()=>{current=c.id;armed=null;$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
     list.append(b);
   });
   if(!list.children.length){const d=el("div",custs.length?"مفيش عميل بالاسم ده.":"لسه مفيش عملاء. ضيف أول عميل من الخانات اللي فوق.","muted");d.style.padding="16px";list.append(d)}
@@ -171,15 +182,15 @@ function renderDetail(){
   $("dName").textContent=c.name;$("dPhone").textContent=c.phone||"";
   $("dLabel").textContent=t.bal>0?"الرصيد المطلوب منه":t.bal<0?"رصيد ليه عندك":"الحساب خالص";
   $("dBal").textContent=money(Math.abs(t.bal))+" ج.م";$("dBal").className="num "+(t.bal>0?"due":"paid");
-  $("dSum").textContent="إجمالي اللي عليه "+money(t.s)+" · إجمالي المدفوع "+money(t.p);
+  $("dSum").textContent="إجمالي اللي عليه "+money(t.s)+" · إجمالي المدفوع "+money(t.p)+byMethod(es).map(([k,v])=>" · "+k+" "+v).join("");
   const items=new Set();ents.forEach(e=>{if(e.type==="sale")items.add(e.item)});
   $("items").textContent="";items.forEach(i=>{const o=el("option");o.value=i;$("items").append(o)});
   const body=$("rows");body.textContent="";let run=0;
   es.forEach(e=>{
     run+=e.type==="pay"?-e.amount:e.amount;
     const tr=el("tr");
-    const what=e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":"دفعة"+(e.note?" - "+e.note:"");
-    tr.append(el("td",e.date,"num"),el("td",what,"wide"),el("td",e.type==="sale"?String(e.qty):"","num"),el("td",e.type==="sale"?money(cents(e.price)):"","num"),
+    const what=e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":payText(e);
+    tr.append(el("td",e.date+" · "+timeOf(e),"num"),el("td",what,"wide"),el("td",e.type==="sale"?String(e.qty):"","num"),el("td",e.type==="sale"?money(cents(e.price)):"","num"),
       el("td",e.type!=="pay"?money(e.amount):"","num"),el("td",e.type==="pay"?money(e.amount):"","num paid"),el("td",money(run),"num"));
     const b=el("button",armed===e.id?"تأكيد المسح؟":"مسح","link"+(armed===e.id?" due":""));b.type="button";
     b.onclick=()=>{if(armed!==e.id){armed=e.id;render();return}armed=null;save(()=>sb.from("entries").update({deleted:true}).eq("id",e.id),"pMsg")};
@@ -214,22 +225,23 @@ onSubmit("newCust",async()=>{
 const saleTotal=()=>{const q=num($("sQty").value),p=num($("sPrice").value);return isNaN(q*p)?0:cents(q*p)};
 ["sQty","sPrice"].forEach(i=>$(i).addEventListener("input",()=>$("sTotal").textContent=money(saleTotal())));
 onSubmit("sale",async()=>{
-  const item=$("sItem").value.trim(),qty=num($("sQty").value),price=num($("sPrice").value),date=$("sDate").value,cid=current;$("sMsg").textContent="";
+  const item=$("sItem").value.trim(),qty=num($("sQty").value),price=num($("sPrice").value),date=$("sDate").value||today(),cid=current;$("sMsg").textContent="";
   if(!item||!(qty>0)||!(price>0)){$("sMsg").textContent="اكتب الصنف، والكمية والسعر أرقام أكبر من صفر.";return}
-  if(await save(()=>addEntry(cid,{type:"sale",item,qty,price,amount:saleTotal(),date}),"sMsg")){["sItem","sQty","sPrice"].forEach(i=>$(i).value="");$("sTotal").textContent="0.00";$("sItem").focus()}
+  if(await save(()=>addEntry(cid,{type:"sale",item,qty,price,amount:saleTotal(),date}),"sMsg")){["sItem","sQty","sPrice","sDate"].forEach(i=>$(i).value="");$("sTotal").textContent="0.00";$("sItem").focus()}
 });
 onSubmit("pay",async()=>{
-  const v=num($("pAmt").value),date=$("pDate").value,note=$("pNote").value.trim(),cid=current;$("pMsg").textContent="";
+  const v=num($("pAmt").value),method=$("pMethod").value,date=$("pDate").value||today(),note=$("pNote").value.trim(),cid=current;$("pMsg").textContent="";
   if(!(v>0)){$("pMsg").textContent="اكتب المبلغ رقم أكبر من صفر.";return}
-  if(await save(()=>addEntry(cid,{type:"pay",amount:cents(v),note,date}),"pMsg")){$("pAmt").value="";$("pNote").value=""}
+  if(!method){$("pMsg").textContent="اختار طريقة الدفع.";return}
+  if(await save(()=>addEntry(cid,{type:"pay",method,amount:cents(v),note,date}),"pMsg")){$("pay").reset()}
 });
 $("back").onclick=()=>{current=null;armed=null;render()};
 $("search").oninput=render;
 $("export").onclick=async()=>{
   const cell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[["العميل","التليفون","التاريخ","البيان","الكمية","السعر","عليه","دفع","الرصيد"]];
+  const rows=[["العميل","التليفون","التاريخ","وقت التسجيل","البيان","الكمية","السعر","عليه","دفع","الرصيد"]];
   custs.forEach(c=>{let run=0;entriesOf(c.id).forEach(e=>{run+=e.type==="pay"?-e.amount:e.amount;
-    rows.push([c.name,c.phone,e.date,e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":"دفعة "+(e.note||""),e.qty??"",e.price??"",e.type!=="pay"?e.amount/100:"",e.type==="pay"?e.amount/100:"",run/100])})});
+    rows.push([c.name,c.phone,e.date,timeOf(e),e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":payText(e),e.qty??"",e.price??"",e.type!=="pay"?e.amount/100:"",e.type==="pay"?e.amount/100:"",run/100])})});
   try{await dl.save({filename:"accounts-"+today()+".csv",data:"\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")})}catch(e){}
 };
 const FONT='"IBM Plex Sans Arabic",Tahoma,sans-serif';
@@ -244,10 +256,10 @@ function statementData(cid,from,to){
   let run=before;
   const lines=rows.map(e=>{
     const pay=e.type==="pay";run+=pay?-e.amount:e.amount;pay?paid+=e.amount:debit+=e.amount;
-    return[dmy(e.date),e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":"دفعة"+(e.note?" - "+e.note:""),
+    return[dmy(e.date)+"\n"+timeOf(e),e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":payText(e),
       e.type==="sale"?String(e.qty):"",e.type==="sale"?money(cents(e.price)):"",pay?"":money(e.amount),pay?money(e.amount):"",signed(run)];
   });
-  return{before,debit,paid,end:run,lines};
+  return{before,debit,paid,end:run,lines,methods:byMethod(rows)};
 }
 function drawPages(c,from,to,data){
   const W=1240,H=1754,M=60,pages=[];let g,y;
@@ -287,21 +299,22 @@ function drawPages(c,from,to,data){
   text("الرصيد قبل الفترة: "+signed(data.before),W-M,y+25,26,true);y+=50;
   tableHead();
   data.lines.forEach(row=>{
-    const item=wrap(row[1],cols[1]-20),h=Math.max(1,item.length)*30+18;
+    const item=wrap(row[1],cols[1]-20),h=Math.max(2,item.length)*30+18;
     if(y+h>H-100){newPage();tableHead()}
     let x=W-M;
     row.forEach((v,i)=>{
       if(i===1)item.forEach((l,k)=>text(l,x-10,y+32+k*30,21));
-      else text(v,x-cols[i]/2,y+32,20,false,"center");
+      else String(v).split("\n").forEach((l,k)=>text(l,x-cols[i]/2,y+32+k*30,20,false,"center"));
       x-=cols[i];
     });
     y+=h;rule(y);
   });
   if(!data.lines.length){text("لا توجد حركات في هذه الفترة",W/2,y+40,22,false,"center");y+=60}
-  if(y+230>H-100)newPage();
+  if(y+230+data.methods.length*38>H-100)newPage();
   y+=30;
   [["الرصيد قبل الفترة",signed(data.before)],["إجمالي المضاف على الحساب",money(data.debit)],["إجمالي المدفوع (تنزيل)",money(data.paid)]]
     .forEach(([k,v])=>{text(k,W-M,y+26,24);text(v+" ",M,y+26,24,true,"left");y+=44});
+  data.methods.forEach(([k,v])=>{text("منه "+k,W-M-30,y+24,21);text(v,M,y+24,21,false,"left");y+=38});
   rule(y,3,"#0f6b66");y+=46;
   text("الرصيد في آخر الفترة",W-M,y,30,true);
   text(signed(data.end)+" ج.م",M,y,32,true,"left",data.end>0?"#a8391f":"#1d7a45");

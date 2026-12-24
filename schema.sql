@@ -33,3 +33,5 @@ grant select, insert, update on customers, entries to authenticated;
 -- غير الإيميلات دي لإيميلك وإيميل الشخص اللي هيشتغل معاك
 insert into members (email) values ('you@example.com'), ('employee@example.com')
 on conflict do nothing;
+
+alter table entries add column if not exists method text check (method in ('cash','vodafone','instapay','bank'));
