@@ -45,7 +45,7 @@ body{margin:0}
 </head>
 <body>
 <div class="wrap" dir="rtl" lang="ar">
-  <div class="row between"><div><h1 dir="ltr">KHALAF COMPANY</h1><div class="muted">حسابات العملاء</div></div><div class="row"><button id="export" hidden>تنزيل ملف Excel (CSV)</button><button id="logout" hidden>خروج</button></div></div>
+  <div class="row between"><div><h1 dir="ltr">KHALAF COMPANY</h1><div class="muted">حسابات العملاء</div></div><div class="row"><button id="export" hidden>تنزيل ملف Excel (CSV)</button><button id="pwBtn" type="button" hidden>تغيير كلمة السر</button><button id="logout" hidden>خروج</button></div></div>
   <div id="status" class="box" role="status" hidden></div>
   <form id="login" class="box row" style="align-items:end" hidden>
     <strong style="flex-basis:100%">تسجيل الدخول</strong>
@@ -53,6 +53,15 @@ body{margin:0}
     <label>الباسورد<input id="lPass" type="password" required autocomplete="current-password"></label>
     <button class="primary">دخول</button>
     <div class="msg" id="lMsg" style="flex-basis:100%"></div>
+  </form>
+
+  <form id="pw" class="box row" style="align-items:end" hidden>
+    <strong style="flex-basis:100%">تغيير كلمة السر</strong>
+    <label>كلمة السر الحالية<input id="pwOld" type="password" required autocomplete="current-password"></label>
+    <label>كلمة السر الجديدة<input id="pwNew" type="password" required autocomplete="new-password"></label>
+    <label>تأكيد الجديدة<input id="pwNew2" type="password" required autocomplete="new-password"></label>
+    <button class="primary">حفظ</button>
+    <div class="msg" id="pwMsg" role="status" style="flex-basis:100%"></div>
   </form>
 
   <section id="home" hidden style="display:flex;flex-direction:column;gap:16px">
@@ -336,10 +345,10 @@ const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قاد
 function signedOut(){
   ready=false;custs=[];ents=[];current=null;fail("");
   ["home","detail"].forEach(i=>{$(i).hidden=true;$(i).style.display="none"});
-  ["stmt","export","logout"].forEach(i=>$(i).hidden=true);$("login").hidden=false;
+  ["stmt","export","logout","pwBtn","pw"].forEach(i=>$(i).hidden=true);$("pw").reset();$("pwMsg").textContent="";$("login").hidden=false;
 }
 async function signedIn(){
-  $("login").hidden=true;$("logout").hidden=false;fail("جاري تحميل البيانات…");
+  $("login").hidden=true;$("logout").hidden=false;$("pwBtn").hidden=false;fail("جاري تحميل البيانات…");
   try{
     const{data,error}=await sb.rpc("is_member");if(error)throw error;
     if(!data){fail("الإيميل ده مش مضاف في جدول members.");return}
@@ -351,6 +360,22 @@ onSubmit("login",async()=>{
   const{error}=await sb.auth.signInWithPassword({email:$("lEmail").value.trim(),password:$("lPass").value});
   if(error){$("lMsg").textContent="الإيميل أو الباسورد غلط، أو مفيش اتصال.";return}
   $("lPass").value="";await signedIn();
+});
+$("pwBtn").onclick=()=>{$("pw").hidden=!$("pw").hidden;$("pw").reset();$("pwMsg").textContent=""};
+onSubmit("pw",async()=>{
+  const msg=$("pwMsg"),old=$("pwOld").value,a=$("pwNew").value;
+  const say=(t,ok)=>{msg.textContent=t;msg.className="msg"+(ok?" paid":"")};say("");
+  if(a.length<8)return say("كلمة السر الجديدة لازم تكون 8 حروف أو أرقام على الأقل.");
+  if(a!==$("pwNew2").value)return say("الكلمتين الجداد مش زي بعض.");
+  if(a===old)return say("كلمة السر الجديدة لازم تكون مختلفة عن الحالية.");
+  try{
+    const{data}=await sb.auth.getUser();
+    const check=await sb.auth.signInWithPassword({email:data.user.email,password:old});
+    if(check.error)return say("كلمة السر الحالية غلط، أو مفيش اتصال.");
+    const{error}=await sb.auth.updateUser({password:a});
+    if(error)return say(error.code==="weak_password"?"كلمة السر ضعيفة، اختار واحدة أقوى.":"ما اتغيرتش. جرب تاني.");
+    $("pw").reset();say("كلمة السر اتغيرت.",true);
+  }catch(e){say("ما اتغيرتش. اتأكد من النت وجرب تاني.")}
 });
 $("logout").onclick=async()=>{await sb.auth.signOut();signedOut()};
 (async()=>{
