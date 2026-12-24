@@ -39,7 +39,11 @@ th,td{padding:9px 10px;text-align:start;border-bottom:1px solid var(--line)}
 th{font-size:12px;color:var(--muted);font-weight:600;white-space:nowrap}
 td.wide{min-width:130px;overflow-wrap:anywhere}
 .msg{color:var(--due);font-size:13px;min-height:1.2em}
-body{margin:0}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,rgba(15,107,102,.30),transparent 70%),radial-gradient(800px 500px at 0 100%,rgba(196,148,52,.24),transparent 70%),var(--bg);background-attachment:fixed}
+.menu{display:flex;flex-wrap:wrap;gap:14px;margin-top:24px}
+.menu button{flex:1 1 240px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:32px 16px;border:0;border-radius:18px;color:#fff;background:linear-gradient(135deg,#0f6b66,#0b4a52);box-shadow:0 10px 24px rgba(11,74,82,.25)}
+.menu button+button{background:linear-gradient(135deg,#8a6420,#6b4a12)}
+.menu span{font-size:36px;line-height:1}.menu b{font:700 21px var(--head)}.menu small{font-size:13px;opacity:.85}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -65,17 +69,21 @@ body{margin:0}
   </form>
 
   <section id="home" hidden style="display:flex;flex-direction:column;gap:16px">
-    <div class="total"><span class="muted">إجمالي المستحق على العملاء</span><b id="grand" class="num"></b></div>
-    <form id="newCust" class="box row" style="align-items:end">
+    <div id="menu" class="menu">
+      <button type="button" id="goAdd"><span aria-hidden="true">＋</span><b>إضافة عميل</b><small>سجل عميل جديد</small></button>
+      <button type="button" id="goList"><span aria-hidden="true">☰</span><b>العملاء الحاليين</b><small id="count"></small></button>
+    </div>
+    <div id="homeBack" class="row" hidden><button type="button" id="toMenu">→ الرئيسية</button></div>
+    <form id="newCust" class="box row" style="align-items:end" hidden>
       <label>اسم العميل<input id="cName" required maxlength="100"></label>
       <label>التليفون (اختياري)<input id="cPhone" inputmode="tel" maxlength="30"></label>
       <label>رصيد قديم عليه (اختياري)<input id="cOpen" inputmode="decimal"></label>
       <button class="primary">إضافة عميل</button>
       <div class="msg" id="cMsg" style="flex-basis:100%"></div>
     </form>
+    <input id="search" type="search" placeholder="ابحث عن عميل…" aria-label="بحث" hidden>
+    <div id="list" class="list" hidden></div>
     <div id="slot"></div>
-    <input id="search" type="search" placeholder="ابحث عن عميل…" aria-label="بحث">
-    <div id="list" class="list"></div>
   </section>
 
   <section id="detail" hidden style="display:flex;flex-direction:column;gap:16px">
@@ -124,7 +132,7 @@ body{margin:0}
 <script src="config.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let sb,custs=[],ents=[],current=null,ready=false,armed=null,queue=Promise.resolve();
+let view="",sb,custs=[],ents=[],current=null,ready=false,armed=null,queue=Promise.resolve();
 const dl={save:async({filename,data})=>{
   const blob=data instanceof Blob?data:new Blob([data],{type:"text/csv;charset=utf-8"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();
@@ -161,13 +169,14 @@ function render(){
   $("export").hidden=!dl||!custs.length;
   current?renderDetail():renderHome();
   const slot=$(current?"slot2":"slot");if($("stmt").parentNode!==slot)slot.append($("stmt"));
-  $("stmt").hidden=!custs.length;
+  $("stmt").hidden=!custs.length||(!current&&view!=="list");
   $("names").textContent="";custs.forEach(c=>{const o=el("option");o.value=c.name;$("names").append(o)});
 }
 function renderHome(){
   const q=$("search").value.trim();
-  let due=0;const rows=custs.map(c=>{const t=totals(entriesOf(c.id));if(t.bal>0)due+=t.bal;return{c,t}});
-  $("grand").textContent=money(due)+" ج.م";
+  const rows=custs.map(c=>({c,t:totals(entriesOf(c.id))}));
+  $("menu").hidden=!!view;$("homeBack").hidden=!view;$("newCust").hidden=view!=="add";$("search").hidden=$("list").hidden=view!=="list";
+  $("count").textContent=custs.length?"عدد العملاء: "+custs.length:"لسه مفيش عملاء";
   const list=$("list");list.textContent="";
   rows.filter(r=>r.c.name.includes(q)).sort((a,b)=>a.c.name.localeCompare(b.c.name,"ar")).forEach(({c,t})=>{
     const b=el("button");b.type="button";
@@ -175,7 +184,7 @@ function renderHome(){
     b.onclick=()=>{current=c.id;armed=null;$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
     list.append(b);
   });
-  if(!list.children.length){const d=el("div",custs.length?"مفيش عميل بالاسم ده.":"لسه مفيش عملاء. ضيف أول عميل من الخانات اللي فوق.","muted");d.style.padding="16px";list.append(d)}
+  if(!list.children.length){const d=el("div",custs.length?"مفيش عميل بالاسم ده.":"لسه مفيش عملاء. ارجع للرئيسية ودوس إضافة عميل.","muted");d.style.padding="16px";list.append(d)}
 }
 function renderDetail(){
   const c=custs.find(x=>x.id===current),es=entriesOf(current),t=totals(es);
@@ -220,7 +229,7 @@ onSubmit("newCust",async()=>{
     const r=await sb.from("customers").insert({name,phone:$("cPhone").value.trim()}).select().single();
     if(r.error)return r;
     if(v>0)return addEntry(r.data.id,{type:"open",amount:cents(v),date:today()});
-  },"cMsg"))$("newCust").reset();
+  },"cMsg")){$("newCust").reset();view="list";render()}
 });
 const saleTotal=()=>{const q=num($("sQty").value),p=num($("sPrice").value);return isNaN(q*p)?0:cents(q*p)};
 ["sQty","sPrice"].forEach(i=>$(i).addEventListener("input",()=>$("sTotal").textContent=money(saleTotal())));
@@ -237,6 +246,9 @@ onSubmit("pay",async()=>{
 });
 $("back").onclick=()=>{current=null;armed=null;render()};
 $("search").oninput=render;
+$("goAdd").onclick=()=>{view="add";$("cMsg").textContent="";render();$("cName").focus()};
+$("goList").onclick=()=>{view="list";$("search").value="";render()};
+$("toMenu").onclick=()=>{view="";render()};
 $("export").onclick=async()=>{
   const cell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
   const rows=[["العميل","التليفون","التاريخ","وقت التسجيل","البيان","الكمية","السعر","عليه","دفع","الرصيد"]];
@@ -356,7 +368,7 @@ async function load(){
 }
 const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قادرين نحدث البيانات. اتأكد من النت."))};
 function signedOut(){
-  ready=false;custs=[];ents=[];current=null;fail("");
+  ready=false;custs=[];ents=[];current=null;view="";fail("");
   ["home","detail"].forEach(i=>{$(i).hidden=true;$(i).style.display="none"});
   ["stmt","export","logout","pwBtn","pw"].forEach(i=>$(i).hidden=true);$("pw").reset();$("pwMsg").textContent="";$("login").hidden=false;
 }
