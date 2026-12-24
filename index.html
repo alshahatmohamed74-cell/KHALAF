@@ -83,7 +83,14 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
       <h2>يومية خزنة</h2>
       <label style="flex:none">اليوم<input id="kDate" type="date"></label>
       <div class="total"><span class="muted">إجمالي إيصالات استلام النقدية</span><b id="kTotal" class="num"></b><span class="muted" id="kSum"></span></div>
-      <div class="scroll"><table><thead><tr><th>الوقت</th><th>العميل</th><th>طريقة الدفع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody id="kRows"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th></th><th>الوقت</th><th>العميل</th><th>طريقة الدفع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody id="kRows"></tbody></table></div>
+      <form id="kDel" class="box row" style="align-items:end" hidden>
+        <strong id="kDelTitle" class="due" style="flex-basis:100%"></strong>
+        <label>كلمة السر بتاعتك<input id="kDelPass" type="password" required autocomplete="current-password"></label>
+        <button class="primary">تأكيد الحذف</button>
+        <button type="button" id="kDelCancel">إلغاء</button>
+        <div class="msg" id="kDelMsg" role="status" style="flex-basis:100%"></div>
+      </form>
     </div>
     <form id="newCust" class="box row" style="align-items:end" hidden>
       <label>اسم العميل<input id="cName" required maxlength="100"></label>
@@ -198,8 +205,24 @@ function renderCash(){
   const es=receipts($("kDate").value||today()),body=$("kRows");body.textContent="";
   $("kTotal").textContent=money(sum(es))+" ج.م";
   $("kSum").textContent="عدد الإيصالات: "+es.length+byMethod(es).map(([k,v])=>" · "+k+" "+v).join("");
-  es.forEach(e=>{const tr=el("tr");tr.append(el("td",timeOf(e),"num"),el("td",names[e.customer_id]||"","wide"),el("td",METHODS[e.method]||"غير محدد"),el("td",money(e.amount),"num"),el("td",e.note||""));body.append(tr)});
-  if(!es.length){const tr=el("tr"),td=el("td","مفيش إيصالات في اليوم ده.","muted");td.colSpan=5;tr.append(td);body.append(tr)}
+  es.forEach(e=>{const tr=el("tr");tr.append(el("td",timeOf(e),"num"),el("td",names[e.customer_id]||"","wide"),el("td",METHODS[e.method]||"غير محدد"),el("td",money(e.amount),"num"),el("td",e.note||""));
+    const b=el("button","حذف","link due");b.type="button";b.onclick=()=>askDel(e);
+    const td=el("td");td.append(b);tr.prepend(td);body.append(tr)});
+  if(!es.length){const tr=el("tr"),td=el("td","مفيش إيصالات في اليوم ده.","muted");td.colSpan=6;tr.append(td);body.append(tr)}
+}
+function closeKDel(){$("kDel").reset();$("kDel").hidden=true;$("kDelMsg").textContent=""}
+function askDel(e){
+  closeKDel();$("kDel").dataset.id=e.id;
+  $("kDelTitle").textContent="هتحذف إيصال بمبلغ "+money(e.amount)+" ج.م من العميل "+(names[e.customer_id]||"")+"، والمبلغ هيرجع على رصيده. اكتب كلمة السر للتأكيد.";
+  $("kDel").hidden=false;$("kDelPass").focus();
+}
+async function passwordOk(pass,msg){
+  try{
+    const{data}=await sb.auth.getUser();
+    const check=await sb.auth.signInWithPassword({email:data.user.email,password:pass});
+    if(check.error){msg.textContent="كلمة السر غلط، أو مفيش اتصال.";return false}
+    return true;
+  }catch(e){msg.textContent="مقدرناش نتأكد من كلمة السر. اتأكد من النت.";return false}
 }
 function renderHome(){
   $("cash").hidden=view!=="cash";if(view==="cash")renderCash();
@@ -299,8 +322,15 @@ $("search").oninput=render;
 $("goAdd").onclick=()=>{view="add";$("cMsg").textContent="";render();$("cName").focus()};
 $("goList").onclick=()=>{view="list";$("search").value="";render()};
 $("goCash").onclick=()=>{view="cash";$("kDate").value=today();render()};
-$("kDate").onchange=render;
-$("toMenu").onclick=()=>{view="";render()};
+$("kDate").onchange=()=>{closeKDel();render()};
+$("toMenu").onclick=()=>{view="";closeKDel();render()};
+$("kDelCancel").onclick=closeKDel;
+onSubmit("kDel",async()=>{
+  const msg=$("kDelMsg"),id=$("kDel").dataset.id;msg.textContent="";
+  if(!await passwordOk($("kDelPass").value,msg))return;
+  if($("kDel").hidden||$("kDel").dataset.id!==id)return;
+  if(await save(()=>sb.from("entries").update({deleted:true}).eq("id",id),"kDelMsg"))closeKDel();
+});
 $("export").onclick=async()=>{
   const cell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
   const rows=[["كود العميل","العميل","التليفون","التاريخ","وقت التسجيل","البيان","الكمية","السعر","عليه","دفع","الرصيد"]];
@@ -420,7 +450,7 @@ async function load(){
 }
 const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قادرين نحدث البيانات. اتأكد من النت."))};
 function signedOut(){
-  ready=false;custs=[];ents=[];current=null;view="";closeDel();fail("");
+  ready=false;custs=[];ents=[];current=null;view="";closeDel();closeKDel();fail("");
   ["home","detail"].forEach(i=>{$(i).hidden=true;$(i).style.display="none"});
   ["stmt","export","logout","pwBtn","pw"].forEach(i=>$(i).hidden=true);$("pw").reset();$("pwMsg").textContent="";$("login").hidden=false;
 }
