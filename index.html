@@ -30,6 +30,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
 .list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .list button{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:18px 10px;border-radius:16px;background:var(--card);box-shadow:0 6px 18px rgba(11,74,82,.12);border-top:4px solid var(--accent)}
+.list .muted{font-size:12px}
 .list .av{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#0f6b66,#0b4a52);color:#fff;font:700 20px var(--head)}
 .list b{font-size:16px;overflow-wrap:anywhere;text-align:center}.list small{font-size:14px;font-weight:600}
 .list .empty{grid-column:1/-1}
@@ -91,7 +92,7 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
       <button class="primary">إضافة عميل</button>
       <div class="msg" id="cMsg" style="flex-basis:100%"></div>
     </form>
-    <input id="search" type="search" placeholder="ابحث عن عميل…" aria-label="بحث" hidden>
+    <input id="search" type="search" placeholder="ابحث باسم العميل أو الكود…" aria-label="بحث" hidden>
     <div id="list" class="list" hidden></div>
     <div id="slot"></div>
   </section>
@@ -170,6 +171,7 @@ function byMethod(es){
   const m={};es.forEach(e=>{if(e.type==="pay"){const k=e.method||"none";m[k]=(m[k]||0)+e.amount}});
   return Object.entries(m).map(([k,v])=>[METHODS[k]||"غير محدد",money(v)]);
 }
+const saleText=e=>(e.invoice_no?"فاتورة "+e.invoice_no+" - ":"")+e.item;
 function entriesOf(cid){
   return ents.filter(e=>e.customer_id===cid).sort((a,b)=>a.date.localeCompare(b.date)||a.created_at.localeCompare(b.created_at));
 }
@@ -207,9 +209,9 @@ function renderHome(){
   $("menu").hidden=!!view;$("homeBack").hidden=!view;$("newCust").hidden=view!=="add";$("search").hidden=$("list").hidden=view!=="list";
   $("count").textContent=custs.length?"عدد العملاء: "+custs.length:"لسه مفيش عملاء";
   const list=$("list");list.textContent="";
-  rows.filter(r=>r.c.name.includes(q)).sort((a,b)=>a.c.name.localeCompare(b.c.name,"ar")).forEach(({c,t})=>{
+  rows.filter(r=>r.c.name.includes(q)||String(r.c.code).includes(latin(q))).sort((a,b)=>a.c.name.localeCompare(b.c.name,"ar")).forEach(({c,t})=>{
     const b=el("button");b.type="button";
-    b.append(el("span",[...c.name.trim()][0]||"","av"),el("b",c.name),el("small",balText(t.bal)+(t.bal?money(Math.abs(t.bal)):""),"num "+(t.bal>0?"due":"paid")));
+    b.append(el("span",[...c.name.trim()][0]||"","av"),el("b",c.name),el("span","كود "+c.code,"muted"),el("small",balText(t.bal)+(t.bal?money(Math.abs(t.bal)):""),"num "+(t.bal>0?"due":"paid")));
     b.onclick=()=>{current=c.id;armed=null;closeDel();$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
     list.append(b);
   });
@@ -217,7 +219,7 @@ function renderHome(){
 }
 function renderDetail(){
   const c=custs.find(x=>x.id===current),es=entriesOf(current),t=totals(es);
-  $("dName").textContent=c.name;$("dPhone").textContent=c.phone||"";
+  $("dName").textContent=c.name;$("dPhone").textContent="كود العميل: "+c.code+(c.phone?" · "+c.phone:"");
   $("dLabel").textContent=t.bal>0?"الرصيد المطلوب منه":t.bal<0?"رصيد ليه عندك":"الحساب خالص";
   $("dBal").textContent=money(Math.abs(t.bal))+" ج.م";$("dBal").className="num "+(t.bal>0?"due":"paid");
   $("dSum").textContent="إجمالي اللي عليه "+money(t.s)+" · إجمالي المدفوع "+money(t.p)+byMethod(es).map(([k,v])=>" · "+k+" "+v).join("");
@@ -227,7 +229,7 @@ function renderDetail(){
   es.forEach(e=>{
     run+=e.type==="pay"?-e.amount:e.amount;
     const tr=el("tr");
-    const what=e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":payText(e);
+    const what=e.type==="sale"?saleText(e):e.type==="open"?"رصيد قديم":payText(e);
     tr.append(el("td",e.date+" · "+timeOf(e),"num"),el("td",what,"wide"),el("td",e.type==="sale"?String(e.qty):"","num"),el("td",e.type==="sale"?money(cents(e.price)):"","num"),
       el("td",e.type!=="pay"?money(e.amount):"","num"),el("td",e.type==="pay"?money(e.amount):"","num paid"),el("td",money(run),"num"));
     const b=el("button",armed===e.id?"تأكيد المسح؟":"مسح","link"+(armed===e.id?" due":""));b.type="button";
@@ -263,9 +265,11 @@ onSubmit("newCust",async()=>{
 const saleTotal=()=>{const q=num($("sQty").value),p=num($("sPrice").value);return isNaN(q*p)?0:cents(q*p)};
 ["sQty","sPrice"].forEach(i=>$(i).addEventListener("input",()=>$("sTotal").textContent=money(saleTotal())));
 onSubmit("sale",async()=>{
-  const item=$("sItem").value.trim(),qty=num($("sQty").value),price=num($("sPrice").value),date=$("sDate").value||today(),cid=current;$("sMsg").textContent="";
+  const item=$("sItem").value.trim(),qty=num($("sQty").value),price=num($("sPrice").value),date=$("sDate").value||today(),cid=current;$("sMsg").textContent="";$("sMsg").className="msg";
   if(!item||!(qty>0)||!(price>0)){$("sMsg").textContent="اكتب الصنف، والكمية والسعر أرقام أكبر من صفر.";return}
-  if(await save(()=>addEntry(cid,{type:"sale",item,qty,price,amount:saleTotal(),date}),"sMsg")){["sItem","sQty","sPrice","sDate"].forEach(i=>$(i).value="");$("sTotal").textContent="0.00";$("sItem").focus()}
+  let no;
+  if(await save(async()=>{const r=await addEntry(cid,{type:"sale",item,qty,price,amount:saleTotal(),date}).select().single();if(!r.error)no=r.data.invoice_no;return r},"sMsg")){
+    $("sMsg").textContent="اتحفظت فاتورة رقم "+no;$("sMsg").className="msg paid";["sItem","sQty","sPrice","sDate"].forEach(i=>$(i).value="");$("sTotal").textContent="0.00";$("sItem").focus()}
 });
 onSubmit("pay",async()=>{
   const v=num($("pAmt").value),method=$("pMethod").value,date=$("pDate").value||today(),note=$("pNote").value.trim(),cid=current;$("pMsg").textContent="";
@@ -299,9 +303,9 @@ $("kDate").onchange=render;
 $("toMenu").onclick=()=>{view="";render()};
 $("export").onclick=async()=>{
   const cell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
-  const rows=[["العميل","التليفون","التاريخ","وقت التسجيل","البيان","الكمية","السعر","عليه","دفع","الرصيد"]];
+  const rows=[["كود العميل","العميل","التليفون","التاريخ","وقت التسجيل","البيان","الكمية","السعر","عليه","دفع","الرصيد"]];
   custs.forEach(c=>{let run=0;entriesOf(c.id).forEach(e=>{run+=e.type==="pay"?-e.amount:e.amount;
-    rows.push([c.name,c.phone,e.date,timeOf(e),e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":payText(e),e.qty??"",e.price??"",e.type!=="pay"?e.amount/100:"",e.type==="pay"?e.amount/100:"",run/100])})});
+    rows.push([c.code,c.name,c.phone,e.date,timeOf(e),e.type==="sale"?saleText(e):e.type==="open"?"رصيد قديم":payText(e),e.qty??"",e.price??"",e.type!=="pay"?e.amount/100:"",e.type==="pay"?e.amount/100:"",run/100])})});
   try{await dl.save({filename:"accounts-"+today()+".csv",data:"\ufeff"+rows.map(r=>r.map(cell).join(",")).join("\r\n")})}catch(e){}
 };
 const FONT='"IBM Plex Sans Arabic",Tahoma,sans-serif';
@@ -316,7 +320,7 @@ function statementData(cid,from,to){
   let run=before;
   const lines=rows.map(e=>{
     const pay=e.type==="pay";run+=pay?-e.amount:e.amount;pay?paid+=e.amount:debit+=e.amount;
-    return[dmy(e.date)+"\n"+timeOf(e),e.type==="sale"?e.item:e.type==="open"?"رصيد قديم":payText(e),
+    return[dmy(e.date)+"\n"+timeOf(e),e.type==="sale"?saleText(e):e.type==="open"?"رصيد قديم":payText(e),
       e.type==="sale"?String(e.qty):"",e.type==="sale"?money(cents(e.price)):"",pay?"":money(e.amount),pay?money(e.amount):"",signed(run)];
   });
   return{before,debit,paid,end:run,lines,methods:byMethod(rows)};
@@ -349,7 +353,7 @@ function drawPages(c,from,to,data){
     text("KHALAF COMPANY",W/2,95,48,true,"center","#0f6b66");
     text("كشف حساب عميل",W/2,142,28,true,"center");
     rule(165,4,"#0f6b66");
-    text("العميل: "+c.name,W-M,215,26,true);
+    text("العميل: "+c.name+" (كود "+c.code+")",W-M,215,26,true);
     if(c.phone)text("التليفون: "+c.phone,W-M,255,22);
     text("من "+dmy(from)+" إلى "+dmy(to),M,215,22,false,"left");
     text("تاريخ الإصدار: "+dmy(today()),M,255,22,false,"left");
@@ -411,7 +415,7 @@ async function all(table){
 }
 async function load(){
   const[c,e]=await Promise.all([all("customers"),all("entries")]);
-  names=Object.fromEntries(c.map(x=>[x.id,x.deleted?x.name+" (محذوف)":x.name]));custs=c.filter(x=>!x.deleted);ents=e.map(x=>({...x,amount:Number(x.amount),qty:x.qty==null?null:Number(x.qty),price:x.price==null?null:Number(x.price)}));
+  names=Object.fromEntries(c.map(x=>[x.id,x.code+" - "+x.name+(x.deleted?" (محذوف)":"")]));custs=c.filter(x=>!x.deleted);ents=e.map(x=>({...x,amount:Number(x.amount),qty:x.qty==null?null:Number(x.qty),price:x.price==null?null:Number(x.price)}));
   ready=true;fail("");render();
 }
 const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قادرين نحدث البيانات. اتأكد من النت."))};

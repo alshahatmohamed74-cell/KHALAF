@@ -39,3 +39,5 @@ alter table entries add column if not exists method text check (method in ('cash
 alter table customers add column if not exists deleted boolean not null default false;
 alter table customers drop constraint if exists customers_name_key;
 create unique index if not exists customers_name_active on customers(name) where not deleted;
+
+-- كود العميل (من 1001) ورقم الفاتورة المسلسل: اتطبقوا على Supabase في migration باسم customer_codes_and_invoice_numbers
