@@ -28,10 +28,11 @@ label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute
 .muted{color:var(--muted);font-size:13px}
 .due{color:var(--due)}.paid{color:var(--paid)}
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px}
-.list{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.list button{display:flex;justify-content:space-between;gap:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;text-align:start;padding:13px 14px;font-weight:500}
-.list button:last-child{border-bottom:0}
-.list span:first-child{min-width:0;overflow-wrap:anywhere}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.list button{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:18px 10px;border-radius:16px;background:var(--card);box-shadow:0 6px 18px rgba(11,74,82,.12);border-top:4px solid var(--accent)}
+.list .av{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#0f6b66,#0b4a52);color:#fff;font:700 20px var(--head)}
+.list b{font-size:16px;overflow-wrap:anywhere;text-align:center}.list small{font-size:14px;font-weight:600}
+.list .empty{grid-column:1/-1}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
 table{width:100%;border-collapse:collapse;font-size:14px}
@@ -119,7 +120,7 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
 
   <form id="stmt" class="box row" style="align-items:end" hidden>
     <strong style="flex-basis:100%">سحب كشف حساب PDF</strong>
-    <label style="flex-basis:220px">العميل (اكتب الاسم أو اختاره)<input id="rName" list="names" required autocomplete="off"></label>
+    <label hidden>العميل<input id="rName" list="names" required autocomplete="off"></label>
     <label>من يوم<input id="rFrom" type="date" required></label>
     <label>إلى يوم<input id="rTo" type="date" required></label>
     <button class="primary">تنزيل كشف الحساب</button>
@@ -169,7 +170,7 @@ function render(){
   $("export").hidden=!dl||!custs.length;
   current?renderDetail():renderHome();
   const slot=$(current?"slot2":"slot");if($("stmt").parentNode!==slot)slot.append($("stmt"));
-  $("stmt").hidden=!custs.length||(!current&&view!=="list");
+  $("stmt").hidden=!current;
   $("names").textContent="";custs.forEach(c=>{const o=el("option");o.value=c.name;$("names").append(o)});
 }
 function renderHome(){
@@ -180,11 +181,11 @@ function renderHome(){
   const list=$("list");list.textContent="";
   rows.filter(r=>r.c.name.includes(q)).sort((a,b)=>a.c.name.localeCompare(b.c.name,"ar")).forEach(({c,t})=>{
     const b=el("button");b.type="button";
-    b.append(el("span",c.name),el("span",balText(t.bal)+(t.bal?money(Math.abs(t.bal)):""),"num "+(t.bal>0?"due":"paid")));
+    b.append(el("span",[...c.name.trim()][0]||"","av"),el("b",c.name),el("small",balText(t.bal)+(t.bal?money(Math.abs(t.bal)):""),"num "+(t.bal>0?"due":"paid")));
     b.onclick=()=>{current=c.id;armed=null;$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
     list.append(b);
   });
-  if(!list.children.length){const d=el("div",custs.length?"مفيش عميل بالاسم ده.":"لسه مفيش عملاء. ارجع للرئيسية ودوس إضافة عميل.","muted");d.style.padding="16px";list.append(d)}
+  if(!list.children.length){const d=el("div",custs.length?"مفيش عميل بالاسم ده.":"لسه مفيش عملاء. ارجع للرئيسية ودوس إضافة عميل.","muted empty box");list.append(d)}
 }
 function renderDetail(){
   const c=custs.find(x=>x.id===current),es=entriesOf(current),t=totals(es);
