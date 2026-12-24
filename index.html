@@ -116,6 +116,14 @@ body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 100% 0,
     <div id="slot2"></div>
     <h2>كل حركات العميل</h2>
     <div class="scroll"><table><thead><tr><th>التاريخ والوقت</th><th>البيان</th><th>الكمية</th><th>السعر</th><th>عليه</th><th>دفع</th><th>الرصيد</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="row"><button type="button" id="delBtn" class="due">حذف العميل</button></div>
+    <form id="del" class="box row" style="align-items:end" hidden>
+      <strong id="delTitle" class="due" style="flex-basis:100%"></strong>
+      <label>كلمة السر بتاعتك<input id="delPass" type="password" required autocomplete="current-password"></label>
+      <button class="primary">تأكيد الحذف</button>
+      <button type="button" id="delCancel">إلغاء</button>
+      <div class="msg" id="delMsg" role="status" style="flex-basis:100%"></div>
+    </form>
   </section>
 
   <form id="stmt" class="box row" style="align-items:end" hidden>
@@ -182,7 +190,7 @@ function renderHome(){
   rows.filter(r=>r.c.name.includes(q)).sort((a,b)=>a.c.name.localeCompare(b.c.name,"ar")).forEach(({c,t})=>{
     const b=el("button");b.type="button";
     b.append(el("span",[...c.name.trim()][0]||"","av"),el("b",c.name),el("small",balText(t.bal)+(t.bal?money(Math.abs(t.bal)):""),"num "+(t.bal>0?"due":"paid")));
-    b.onclick=()=>{current=c.id;armed=null;$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
+    b.onclick=()=>{current=c.id;armed=null;closeDel();$("rName").value=c.name;$("rMsg").textContent="";["sMsg","pMsg"].forEach(i=>$(i).textContent="");$("sale").reset();$("pay").reset();$("sTotal").textContent="0.00";render();scrollTo(0,0)};
     list.append(b);
   });
   if(!list.children.length){const d=el("div",custs.length?"مفيش عميل بالاسم ده.":"لسه مفيش عملاء. ارجع للرئيسية ودوس إضافة عميل.","muted empty box");list.append(d)}
@@ -244,6 +252,23 @@ onSubmit("pay",async()=>{
   if(!(v>0)){$("pMsg").textContent="اكتب المبلغ رقم أكبر من صفر.";return}
   if(!method){$("pMsg").textContent="اختار طريقة الدفع.";return}
   if(await save(()=>addEntry(cid,{type:"pay",method,amount:cents(v),note,date}),"pMsg")){$("pay").reset()}
+});
+function closeDel(){$("del").reset();$("del").hidden=true;$("delMsg").textContent=""}
+$("delBtn").onclick=()=>{
+  const c=custs.find(x=>x.id===current),b=totals(entriesOf(current)).bal;
+  $("delTitle").textContent="هتحذف العميل "+c.name+(b?" ورصيده "+balText(b)+money(Math.abs(b))+" ج.م":"")+". اكتب كلمة السر للتأكيد.";
+  $("del").dataset.id=c.id;$("delMsg").textContent="";$("del").hidden=false;$("delPass").focus();
+};
+$("delCancel").onclick=closeDel;
+onSubmit("del",async()=>{
+  const msg=$("delMsg"),id=$("del").dataset.id;msg.textContent="";
+  try{
+    const{data}=await sb.auth.getUser();
+    const check=await sb.auth.signInWithPassword({email:data.user.email,password:$("delPass").value});
+    if(check.error){msg.textContent="كلمة السر غلط، أو مفيش اتصال.";return}
+  }catch(e){msg.textContent="مقدرناش نتأكد من كلمة السر. اتأكد من النت.";return}
+  if(id!==current||$("del").hidden)return;
+  if(await save(()=>sb.from("customers").update({deleted:true}).eq("id",id),"delMsg")){closeDel();current=null;view="list";render()}
 });
 $("back").onclick=()=>{current=null;armed=null;render()};
 $("search").oninput=render;
@@ -357,7 +382,7 @@ async function all(table){
   const out=[];
   for(let from=0;;from+=1000){
     let q=sb.from(table).select("*").order("id").range(from,from+999);
-    if(table==="entries")q=q.eq("deleted",false);
+    q=q.eq("deleted",false);
     const{data,error}=await q;if(error)throw error;
     out.push(...data);if(data.length<1000)return out;
   }
@@ -369,7 +394,7 @@ async function load(){
 }
 const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قادرين نحدث البيانات. اتأكد من النت."))};
 function signedOut(){
-  ready=false;custs=[];ents=[];current=null;view="";fail("");
+  ready=false;custs=[];ents=[];current=null;view="";closeDel();fail("");
   ["home","detail"].forEach(i=>{$(i).hidden=true;$(i).style.display="none"});
   ["stmt","export","logout","pwBtn","pw"].forEach(i=>$(i).hidden=true);$("pw").reset();$("pwMsg").textContent="";$("login").hidden=false;
 }
