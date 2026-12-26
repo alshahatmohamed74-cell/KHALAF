@@ -43,3 +43,5 @@ create unique index if not exists customers_name_active on customers(name) where
 -- كود العميل (من 1001) ورقم الفاتورة المسلسل: اتطبقوا على Supabase في migration باسم customer_codes_and_invoice_numbers
 
 -- الموردين والمشتريات والوحدة ورقم الإيصال: اتطبقوا على Supabase في migration باسم suppliers_stock_units_receipt_numbers
+
+-- الأصناف وسندات الصرف: اتطبقوا على Supabase في migration باسم items_and_supplier_payments

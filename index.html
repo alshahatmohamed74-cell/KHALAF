@@ -56,6 +56,7 @@ body{background-attachment:fixed}
 .menu button:nth-child(5){background:linear-gradient(135deg,#8a3f32,#5e281f)}
 .menu button:nth-child(6){background:linear-gradient(135deg,#3f6b3a,#27461f)}
 .menu button:nth-child(7){background:linear-gradient(135deg,#6e5a12,#4a3c0a)}
+.menu button:nth-child(8){background:linear-gradient(135deg,#2f5f66,#1a3c42)}
 .menu button{flex:1 1 150px;padding:20px 10px;text-align:center}
 .view{display:flex;flex-direction:column;gap:16px}
 .warn{color:var(--due);font-weight:600;border:2px solid var(--due);border-radius:10px;padding:10px 12px}
@@ -92,6 +93,7 @@ body{background-attachment:fixed}
       <button type="button" data-view="add"><span aria-hidden="true">＋</span><b>إضافة عميل</b><small id="count"></small></button>
       <button type="button" data-view="sale"><span aria-hidden="true">▦</span><b>فاتورة مبيعات</b><small>بيع لعميل</small></button>
       <button type="button" data-view="pay"><span aria-hidden="true">✓</span><b>إيصال استلام نقدية</b><small>تحصيل من عميل</small></button>
+      <button type="button" data-view="out"><span aria-hidden="true">↑</span><b>سند صرف</b><small>سداد لمورد</small></button>
       <button type="button" data-view="cash"><span aria-hidden="true">▤</span><b>يومية خزنة</b><small id="cashToday"></small></button>
       <button type="button" data-view="addsup"><span aria-hidden="true">✚</span><b>إضافة مورد</b><small>اسم وعنوان وتليفون</small></button>
       <button type="button" data-view="sup"><span aria-hidden="true">⇄</span><b>الموردين والمشتريات</b><small id="supCount"></small></button>
@@ -103,6 +105,9 @@ body{background-attachment:fixed}
       <label style="flex:none">اليوم<input id="kDate" type="date"></label>
       <div class="total"><span class="muted">إجمالي إيصالات استلام النقدية</span><b id="kTotal" class="num"></b><span class="muted" id="kSum"></span></div>
       <div class="scroll"><table><thead><tr><th></th><th>الوقت</th><th>العميل</th><th>طريقة الدفع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody id="kRows"></tbody></table></div>
+      <div class="total"><span class="muted">إجمالي سندات الصرف</span><b id="kOutTotal" class="num"></b><span class="muted" id="kOutSum"></span></div>
+      <div class="scroll"><table><thead><tr><th></th><th>الوقت</th><th>المورد</th><th>طريقة الدفع</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody id="kOut"></tbody></table></div>
+      <div class="box">صافي الكاش في اليوم (استلام كاش − صرف كاش): <b id="kNet" class="num"></b></div>
       <form id="kDel" class="box row" style="align-items:end" hidden>
         <strong id="kDelTitle" class="due" style="flex-basis:100%"></strong>
         <label>كلمة السر بتاعتك<input id="kDelPass" type="password" required autocomplete="current-password"></label>
@@ -114,7 +119,8 @@ body{background-attachment:fixed}
     <form id="sale" class="box row" style="align-items:end" hidden>
       <strong style="flex-basis:100%">فاتورة مبيعات</strong>
       <label style="flex-basis:100%">العميل<select id="sCust" required></select></label>
-      <label style="flex-basis:200px">الصنف<input id="sItem" list="items" required maxlength="100" autocomplete="off"></label>
+      <label style="flex-basis:200px">الصنف<select id="sItem" required></select></label>
+      <div id="sNew" class="row" style="flex-basis:100%;align-items:end" hidden><label>اسم الصنف الجديد<input id="sNewName" maxlength="100"></label><button type="button" id="sNewSave">حفظ الصنف</button></div>
       <label>الكمية<input id="sQty" inputmode="decimal" required></label>
       <label>الوحدة<select id="sUnit"><option>طن</option><option>كيلو</option><option>شيكارة</option><option>كرتونة</option><option>قطعة</option><option>متر</option><option>لتر</option></select></label>
       <label>سعر الوحدة<input id="sPrice" inputmode="decimal" required></label>
@@ -125,7 +131,6 @@ body{background-attachment:fixed}
       <div class="msg" id="sMsg" role="status" style="flex-basis:100%"></div>
       <button type="button" id="sPrint" hidden>طباعة فاتورة المبيعات</button>
     </form>
-    <datalist id="items"></datalist>
     <form id="pay" class="box row" style="align-items:end" hidden>
       <strong style="flex-basis:100%">إيصال استلام نقدية</strong>
       <label style="flex-basis:100%">العميل<select id="pCust" required></select></label>
@@ -149,11 +154,33 @@ body{background-attachment:fixed}
         <button class="primary">إضافة مورد</button>
         <div class="msg" id="vMsg" role="status" style="flex-basis:100%"></div>
       </form>
+    <div id="out" class="view" hidden>
+      <form id="vouch" class="box row" style="align-items:end">
+        <strong style="flex-basis:100%">سند صرف (سداد لمورد)</strong>
+        <label style="flex-basis:100%">المورد<select id="oSup" required></select></label>
+        <div class="muted" id="oBal" style="flex-basis:100%"></div>
+        <label>المبلغ<input id="oAmt" inputmode="decimal" required></label>
+        <label style="flex-basis:180px">طريقة الدفع<select id="oMethod" required>
+          <option value="">اختار…</option><option value="cash">كاش</option>
+          <optgroup label="تحويل"><option value="vodafone">فودافون كاش</option><option value="instapay">إنستاباي</option><option value="bank">تحويل بنكي</option></optgroup>
+        </select></label>
+        <label>التاريخ (فاضي = النهارده)<input id="oDate" type="date"></label>
+        <label style="flex-basis:180px">ملاحظة (اختياري)<input id="oNote" maxlength="150"></label>
+        <button class="primary">حفظ سند الصرف</button>
+        <div class="msg" id="oMsg" role="status" style="flex-basis:100%"></div>
+        <button type="button" id="oPrint" hidden>طباعة سند الصرف</button>
+      </form>
+      <h2>حسابات الموردين</h2>
+      <div class="scroll"><table><thead><tr><th>المورد</th><th>ليه عندنا</th><th>مشتريات</th><th>مدفوع</th></tr></thead><tbody id="oBals"></tbody></table></div>
+      <h2>سندات الصرف</h2>
+      <div class="scroll"><table><thead><tr><th></th><th>رقم</th><th>التاريخ</th><th>المورد</th><th>المبلغ</th><th>طريقة الدفع</th><th>ملاحظة</th></tr></thead><tbody id="oRows"></tbody></table></div>
+    </div>
     <div id="sup" class="view" hidden>
       <form id="buy" class="box row" style="align-items:end">
         <strong style="flex-basis:100%">بضاعة اشتريتها من مورد (بتدخل المخزون)</strong>
         <label style="flex-basis:100%">المورد<select id="bSup" required></select></label>
-        <label style="flex-basis:200px">الصنف<input id="bItem" list="items" required maxlength="100" autocomplete="off"></label>
+        <label style="flex-basis:200px">الصنف<select id="bItem" required></select></label>
+      <div id="bNew" class="row" style="flex-basis:100%;align-items:end" hidden><label>اسم الصنف الجديد<input id="bNewName" maxlength="100"></label><button type="button" id="bNewSave">حفظ الصنف</button></div>
         <label>الكمية<input id="bQty" inputmode="decimal" required></label>
         <label>الوحدة<select id="bUnit"><option>طن</option><option>كيلو</option><option>شيكارة</option><option>كرتونة</option><option>قطعة</option><option>متر</option><option>لتر</option></select></label>
         <label>سعر الوحدة<input id="bPrice" inputmode="decimal" required></label>
@@ -211,7 +238,7 @@ body{background-attachment:fixed}
 </div>
 <div id="doc" dir="rtl" hidden><div class="box">
   <img id="docImg" alt="معاينة المستند">
-  <div class="row"><button type="button" class="primary" id="docPrint">طباعة</button><button type="button" id="docPdf">تنزيل PDF</button><button type="button" id="docPng">تنزيل صورة</button><button type="button" id="docShare">إرسال للعميل</button><button type="button" id="docClose">إغلاق</button></div>
+  <div class="row"><button type="button" class="primary" id="docPrint">طباعة</button><button type="button" id="docPdf">تنزيل PDF</button><button type="button" id="docPng">تنزيل صورة</button><button type="button" id="docShare">إرسال</button><button type="button" id="docClose">إغلاق</button></div>
   <div class="msg" id="docMsg" role="status"></div>
 </div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -220,7 +247,7 @@ body{background-attachment:fixed}
 <script>
 const $=id=>document.getElementById(id);
 const COMPANY="شركة خلف للتجارة والاستيراد";
-let sups=[],buys=[],lastSale=null,lastPay=null,confirmKey="",docFile=null,view="",names={},sb,custs=[],ents=[],current=null,ready=false,armed=null,queue=Promise.resolve();
+let itemList=[],spays=[],lastOut=null,sups=[],buys=[],lastSale=null,lastPay=null,confirmKey="",docFile=null,view="",names={},sb,custs=[],ents=[],current=null,ready=false,armed=null,queue=Promise.resolve();
 const dl={save:async({filename,data})=>{
   const blob=data instanceof Blob?data:new Blob([data],{type:"text/csv;charset=utf-8"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;document.body.append(a);a.click();a.remove();
@@ -264,7 +291,8 @@ function render(){
 const receipts=day=>ents.filter(e=>e.type==="pay"&&e.date===day).sort((a,b)=>a.created_at.localeCompare(b.created_at));
 const sum=es=>es.reduce((t,e)=>t+e.amount,0);
 function renderCash(){
-  const es=receipts($("kDate").value||today()),body=$("kRows");body.textContent="";
+  const day=$("kDate").value||today(),es=receipts(day),body=$("kRows");body.textContent="";
+  renderCashOut(day);
   $("kTotal").textContent=money(sum(es))+" ج.م";
   $("kSum").textContent="عدد الإيصالات: "+es.length+byMethod(es).map(([k,v])=>" · "+k+" "+v).join("");
   es.forEach(e=>{const tr=el("tr");tr.append(el("td",timeOf(e),"num"),el("td",names[e.customer_id]||"","wide"),el("td",METHODS[e.method]||"غير محدد"),el("td",money(e.amount),"num"),el("td",e.note||""));
@@ -273,9 +301,28 @@ function renderCash(){
     const td=el("td",null,"num");td.append(pr,b);tr.prepend(td);body.append(tr)});
   if(!es.length){const tr=el("tr"),td=el("td","مفيش إيصالات في اليوم ده.","muted");td.colSpan=6;tr.append(td);body.append(tr)}
 }
+function renderCashOut(day){
+  const es=spays.filter(e=>e.date===day).sort((a,b)=>a.created_at.localeCompare(b.created_at)),body=$("kOut");body.textContent="";
+  $("kOutTotal").textContent=money(sum(es))+" ج.م";
+  const by={};es.forEach(e=>by[e.method]=(by[e.method]||0)+e.amount);
+  $("kOutSum").textContent="عدد السندات: "+es.length+Object.entries(by).map(([k,v])=>" · "+METHODS[k]+" "+money(v)).join("");
+  es.forEach(e=>{
+    const tr=el("tr"),pr=el("button","طباعة","link"),b=el("button","حذف","link due");pr.type=b.type="button";pr.onclick=()=>openVoucher(e.id);b.onclick=()=>askDelOut(e);
+    const td=el("td",null,"num");td.append(pr,b);
+    tr.append(td,el("td",timeOf(e),"num"),el("td",supName(e.supplier_id),"wide"),el("td",METHODS[e.method]),el("td",money(e.amount),"num"),el("td",e.note||""));body.append(tr);
+  });
+  if(!es.length)emptyRow(body,6,"مفيش سندات صرف في اليوم ده.");
+  const cash=list=>sum(list.filter(e=>e.method==="cash"));
+  const net=cash(receipts(day))-cash(es);$("kNet").textContent=(net<0?"-":"")+money(Math.abs(net))+" ج.م";
+}
+function askDelOut(e){
+  closeKDel();$("kDel").dataset.id=e.id;$("kDel").dataset.table="supplier_payments";
+  $("kDelTitle").textContent="هتحذف سند صرف بمبلغ "+money(e.amount)+" ج.م للمورد "+supName(e.supplier_id)+". اكتب كلمة السر للتأكيد.";
+  $("kDel").hidden=false;$("kDelPass").focus();
+}
 function closeKDel(){$("kDel").reset();$("kDel").hidden=true;$("kDelMsg").textContent=""}
 function askDel(e){
-  closeKDel();$("kDel").dataset.id=e.id;
+  closeKDel();$("kDel").dataset.id=e.id;$("kDel").dataset.table="entries";
   $("kDelTitle").textContent="هتحذف إيصال بمبلغ "+money(e.amount)+" ج.م من العميل "+(names[e.customer_id]||"")+"، والمبلغ هيرجع على رصيده. اكتب كلمة السر للتأكيد.";
   $("kDel").hidden=false;$("kDelPass").focus();
 }
@@ -309,8 +356,23 @@ function fill(sel,list,label,first){
   sel.value=list.some(x=>x.id===keep)?keep:"";
 }
 function emptyRow(body,n,text){const tr=el("tr"),td=el("td",text,"muted");td.colSpan=n;tr.append(td);body.append(tr)}
+const NEW="__new";
+const picked=id=>$(id).value===NEW?"":$(id).value;
+["s","b"].forEach(x=>{
+  const sel=x+"Item",msg=x+"Msg";
+  $(sel).addEventListener("change",()=>{$(x+"New").hidden=$(sel).value!==NEW;if($(sel).value===NEW)$(x+"NewName").focus()});
+  const add=async()=>{
+    const name=$(x+"NewName").value.trim().replace(/\s+/g," ");if(!name||$(x+"NewSave").disabled)return;
+    $(x+"NewSave").disabled=true;
+    const old=itemList.find(i=>itemKey(i.name)===itemKey(name));
+    if(old||await save(()=>sb.from("items").insert({name}),msg)){$(sel).value=old?old.name:name;$(x+"NewName").value="";$(x+"New").hidden=true;$(sel).dispatchEvent(new Event("change"));stockHint()}
+    $(x+"NewSave").disabled=false;
+  };
+  $(x+"NewSave").onclick=add;
+  $(x+"NewName").addEventListener("keydown",ev=>{if(ev.key==="Enter"){ev.preventDefault();add()}});
+});
 function stockHint(){
-  const item=$("sItem").value.trim(),unit=$("sUnit").value,q=num($("sQty").value);
+  const item=picked("sItem"),unit=$("sUnit").value,q=num($("sQty").value);
   if(!item){$("sStock").textContent="";$("sWarn").hidden=true;return}
   const have=available(item,unit),[fam,f]=family(unit);
   $("sStock").textContent="الموجود في المخزون من "+item+": "+qtyText(fam,have);
@@ -321,9 +383,9 @@ function payHint(){const id=$("pCust").value;if(!id){$("pBal").textContent="";re
 function renderForms(){
   const sorted=[...custs].sort((a,b)=>a.name.localeCompare(b.name,"ar"));
   [$("sCust"),$("pCust")].forEach(x=>fill(x,sorted,c=>c.code+" - "+c.name,sorted.length?"اختار العميل…":"سجل عميل الأول من إضافة عميل"));
-  fill($("bSup"),sups,v=>v.name,sups.length?"اختار المورد…":"ضيف مورد الأول");
-  const items=new Map();buys.forEach(p=>items.set(itemKey(p.item),p.item));ents.forEach(e=>{if(e.type==="sale"&&!items.has(itemKey(e.item)))items.set(itemKey(e.item),e.item)});
-  $("items").textContent="";items.forEach(i=>{const o=el("option");o.value=i;$("items").append(o)});
+  [$("bSup"),$("oSup")].forEach(x=>fill(x,sups,v=>v.name,sups.length?"اختار المورد…":"ضيف مورد الأول"));
+  supHint();
+  [$("sItem"),$("bItem")].forEach(x=>{fill(x,[...itemList.map(i=>({id:i.name})),{id:NEW}],i=>i.id===NEW?"+ إضافة صنف":i.id,"اختار الصنف…")});
   stockHint();payHint();
 }
 function renderSup(){
@@ -338,6 +400,28 @@ function renderSup(){
     const td=el("td");td.append(b);tr.append(td);body.append(tr);
   });
   if(!buys.length)emptyRow(body,7,"لسه مفيش مشتريات.");
+}
+const supName=id=>(sups.find(x=>x.id===id)||{}).name||"";
+function supTotals(id){
+  const bought=buys.filter(x=>x.supplier_id===id).reduce((t,x)=>t+cents(x.qty*x.price),0);
+  const paid=sum(spays.filter(x=>x.supplier_id===id));
+  return{bought,paid,bal:bought-paid};
+}
+const supBal=b=>b>0?money(b)+" ليه":b<0?money(-b)+" لينا":"خالص";
+function supHint(){const id=$("oSup").value;$("oBal").textContent=id?"رصيد المورد: "+supBal(supTotals(id).bal):""}
+const newest=(a,b)=>b.date.localeCompare(a.date)||b.created_at.localeCompare(a.created_at);
+function renderOut(){
+  const bals=$("oBals");bals.textContent="";
+  sups.forEach(v=>{const t=supTotals(v.id),tr=el("tr");tr.append(el("td",v.name,"wide"),el("td",supBal(t.bal),"num "+(t.bal>0?"due":"paid")),el("td",money(t.bought),"num"),el("td",money(t.paid),"num"));bals.append(tr)});
+  if(!sups.length)emptyRow(bals,4,"لسه مفيش موردين.");
+  const body=$("oRows");body.textContent="";
+  [...spays].sort(newest).forEach(x=>{
+    const tr=el("tr"),pr=el("button","طباعة","link");pr.type="button";pr.onclick=()=>openVoucher(x.id);
+    const td=el("td",null,"num");td.append(pr);
+    tr.append(td,el("td",String(x.voucher_no),"num"),el("td",x.date+" · "+timeOf(x),"num"),el("td",supName(x.supplier_id),"wide"),el("td",money(x.amount),"num"),el("td",METHODS[x.method]),el("td",x.note||""));
+    body.append(tr);
+  });
+  if(!spays.length)emptyRow(body,7,"لسه مفيش سندات صرف.");
 }
 function renderStock(){
   const body=$("tRows");body.textContent="";
@@ -356,9 +440,9 @@ function renderHome(){
   const q=$("search").value.trim();
   const rows=custs.map(c=>({c,t:totals(entriesOf(c.id))}));
   $("menu").hidden=!!view;$("homeBack").hidden=!view;$("newCust").hidden=view!=="add";$("search").hidden=$("list").hidden=view!=="add";
-  ["sale","pay","sup","stock"].forEach(v=>$(v).hidden=view!==v);
+  ["sale","pay","out","sup","stock"].forEach(v=>$(v).hidden=view!==v);
   $("newSup").hidden=view!=="addsup";
-  renderForms();if(view==="sup")renderSup();if(view==="stock")renderStock();
+  renderForms();if(view==="sup")renderSup();if(view==="out")renderOut();if(view==="stock")renderStock();
   $("count").textContent=custs.length?"عدد العملاء: "+custs.length:"سجل عميل جديد";
   $("supCount").textContent="عدد الموردين: "+sups.length;
   $("stockCount").textContent="عدد الأصناف: "+stock().size;
@@ -399,7 +483,7 @@ function save(job,msgId){
 const addEntry=(cid,entry)=>sb.from("entries").insert({...entry,customer_id:cid});
 function onSubmit(formId,fn){
   $(formId).addEventListener("submit",async ev=>{
-    ev.preventDefault();const btn=ev.target.querySelector("button");if(btn.disabled)return;
+    ev.preventDefault();const btn=ev.target.querySelector("button:not([type=button])");if(btn.disabled)return;
     btn.disabled=true;try{await fn()}finally{btn.disabled=false}
   });
 }
@@ -417,16 +501,16 @@ onSubmit("newCust",async()=>{
 const saleTotal=()=>{const q=num($("sQty").value),p=num($("sPrice").value);return isNaN(q*p)?0:cents(q*p)};
 ["sQty","sPrice","sItem","sUnit"].forEach(i=>$(i).addEventListener("input",()=>{confirmKey="";$("sBtn").textContent="حفظ الفاتورة";$("sTotal").textContent=money(saleTotal());stockHint()}));
 $("sItem").addEventListener("change",()=>{
-  const r=[...stock().values()].find(x=>itemKey(x.item)===itemKey($("sItem").value));
+  const r=[...stock().values()].find(x=>itemKey(x.item)===itemKey(picked("sItem")));
   if(r&&family($("sUnit").value)[0]!==r.fam){$("sUnit").value=r.fam==="وزن"?"طن":r.fam;stockHint()}
 });
 $("pCust").onchange=()=>{payHint();$("pPrint").hidden=true;$("pMsg").textContent=""};
 $("sCust").onchange=()=>{$("sPrint").hidden=true;$("sMsg").textContent=""};
 onSubmit("sale",async()=>{
-  const item=$("sItem").value.trim(),unit=$("sUnit").value,qty=num($("sQty").value),price=num($("sPrice").value),date=$("sDate").value||today(),cid=$("sCust").value,msg=$("sMsg");
+  const item=picked("sItem"),unit=$("sUnit").value,qty=num($("sQty").value),price=num($("sPrice").value),date=$("sDate").value||today(),cid=$("sCust").value,msg=$("sMsg");
   msg.textContent="";msg.className="msg";$("sPrint").hidden=true;
   if(!cid){msg.textContent="اختار العميل.";return}
-  if(!item||!(qty>0)||!(price>0)){msg.textContent="اكتب الصنف، والكمية والسعر أرقام أكبر من صفر.";return}
+  if(!item||!(qty>0)||!(price>0)){msg.textContent="اختار الصنف، واكتب الكمية والسعر أرقام أكبر من صفر.";return}
   try{await load()}catch(e){msg.textContent="مقدرناش نراجع المخزون. اتأكد من النت.";return}
   const key=[cid,itemKey(item),qty,unit,price].join("|");
   stockHint();
@@ -448,6 +532,19 @@ onSubmit("pay",async()=>{
     lastPay=row.id;["pAmt","pMethod","pDate","pNote"].forEach(i=>$(i).value="");
     msg.textContent="اتحفظ إيصال رقم "+row.receipt_no;msg.className="msg paid";$("pPrint").hidden=false}
 });
+$("oSup").onchange=()=>{supHint();$("oPrint").hidden=true;$("oMsg").textContent=""};
+onSubmit("vouch",async()=>{
+  const supplier_id=$("oSup").value,v=num($("oAmt").value),method=$("oMethod").value,date=$("oDate").value||today(),note=$("oNote").value.trim(),msg=$("oMsg");
+  msg.textContent="";msg.className="msg";$("oPrint").hidden=true;
+  if(!supplier_id){msg.textContent="اختار المورد.";return}
+  if(!(v>0)){msg.textContent="اكتب المبلغ رقم أكبر من صفر.";return}
+  if(!method){msg.textContent="اختار طريقة الدفع.";return}
+  let row;
+  if(await save(async()=>{const r=await sb.from("supplier_payments").insert({supplier_id,amount:cents(v),method,date,note}).select().single();if(!r.error)row=r.data;return r},"oMsg")){
+    lastOut=row.id;["oAmt","oMethod","oDate","oNote"].forEach(i=>$(i).value="");
+    msg.textContent="اتحفظ سند صرف رقم "+row.voucher_no;msg.className="msg paid";$("oPrint").hidden=false}
+});
+$("oPrint").onclick=()=>openVoucher(lastOut);
 $("sPrint").onclick=()=>openDoc(lastSale);
 $("pPrint").onclick=()=>openDoc(lastPay);
 onSubmit("newSup",async()=>{
@@ -456,21 +553,25 @@ onSubmit("newSup",async()=>{
   if(await save(()=>sb.from("suppliers").insert({name,address:$("vAddr").value.trim(),phone:$("vPhone").value.trim()}),"vMsg")){$("newSup").reset();msg.textContent="اتضاف المورد.";msg.className="msg paid"}
 });
 onSubmit("buy",async()=>{
-  const supplier_id=$("bSup").value,item=$("bItem").value.trim(),unit=$("bUnit").value,qty=num($("bQty").value),price=num($("bPrice").value),date=$("bDate").value||today(),msg=$("bMsg");
+  const supplier_id=$("bSup").value,item=picked("bItem"),unit=$("bUnit").value,qty=num($("bQty").value),price=num($("bPrice").value),date=$("bDate").value||today(),msg=$("bMsg");
   msg.textContent="";msg.className="msg";
   if(!supplier_id){msg.textContent="اختار المورد.";return}
-  if(!item||!(qty>0)||!(price>0)){msg.textContent="اكتب الصنف، والكمية والسعر أرقام أكبر من صفر.";return}
+  if(!item||!(qty>0)||!(price>0)){msg.textContent="اختار الصنف، واكتب الكمية والسعر أرقام أكبر من صفر.";return}
   if(await save(()=>sb.from("purchases").insert({supplier_id,item,unit,qty,price,date}),"bMsg")){["bItem","bQty","bPrice","bDate"].forEach(i=>$(i).value="");msg.textContent="اتضافت للمخزون.";msg.className="msg paid"}
 });
 
 /* طباعة الفاتورة والإيصال */
 function makeDoc(e,c){
-  const sale=e.type==="sale",W=900,M=50;
+  const sale=e.type==="sale";
   const es=entriesOf(e.customer_id),after=totals(es.slice(0,es.findIndex(x=>x.id===e.id)+1)).bal;
   const rows=[["رقم "+(sale?"الفاتورة":"الإيصال"),String((sale?e.invoice_no:e.receipt_no)||"-")],["التاريخ",dmy(e.date)],["وقت التسجيل",timeOf(e)],["اسم العميل",c.name],["كود العميل",String(c.code)],["رقم التليفون",c.phone||"-"]];
   if(sale)rows.push(["الصنف",e.item],["الكمية",trim3(e.qty)],["الوحدة",e.unit||"-"],["سعر الوحدة",money(cents(e.price))+" ج.م"]);
   else{rows.push(["طريقة الدفع",(e.method&&e.method!=="cash"?"تحويل - ":"")+(METHODS[e.method]||"غير محدد")]);if(e.note)rows.push(["ملاحظة",e.note])}
   rows.push(["الرصيد بعد العملية",balText(after)+(after?money(Math.abs(after))+" ج.م":"")]);
+  return drawDoc(sale?"فاتورة مبيعات":"إيصال استلام نقدية",rows,sale?"الإجمالي":"المبلغ المستلم",e.amount,sale?"توقيع المستلم: ................":"توقيع المحصل: ................");
+}
+function drawDoc(title,rows,totalLabel,amount,sign){
+  const W=900,M=50;
   const cv=document.createElement("canvas"),g=cv.getContext("2d");
   const font=(size,bold)=>g.font=(bold?"600 ":"400 ")+size+"px "+FONT;
   const wrap=(t,max)=>{font(26);const out=[];let line="";for(const ch of String(t)){if(g.measureText(line+ch).width>max){const cut=line.lastIndexOf(" ");if(cut>0){out.push(line.slice(0,cut));line=line.slice(cut+1)}else{out.push(line);line=""}}line+=ch}out.push(line);return out};
@@ -480,22 +581,33 @@ function makeDoc(e,c){
   const text=(t,x,y,size,bold,align,color)=>{font(size,bold);g.fillStyle=color||"#14272b";g.textAlign=align||"right";g.fillText(t,x,y)};
   g.fillStyle="#0f6b66";g.fillRect(0,0,W,120);
   text(COMPANY,W/2,76,40,true,"center","#fff");
-  text(sale?"فاتورة مبيعات":"إيصال استلام نقدية",W/2,172,32,true,"center","#0f6b66");
+  text(title,W/2,172,32,true,"center","#0f6b66");
   let y=210;
   lines.forEach(([k,l])=>{text(k,W-M,y+34,24,false,"right","#5b6f72");l.forEach((v,i)=>text(v,M+520,y+34+i*38,26,true,"right"));y+=l.length*38+20;g.fillStyle="#d5dfde";g.fillRect(M,y-4,W-2*M,1)});
   y+=20;g.fillStyle="#eef5f4";g.fillRect(M,y,W-2*M,90);
-  text(sale?"الإجمالي":"المبلغ المستلم",W-M-20,y+57,28,true);
-  text(money(e.amount)+" ج.م",M+20,y+60,38,true,"left","#0f6b66");
-  text(sale?"توقيع المستلم: ................":"توقيع المحصل: ................",W-M,y+165,24);
+  text(totalLabel,W-M-20,y+57,28,true);
+  text(money(amount)+" ج.م",M+20,y+60,38,true,"left","#0f6b66");
+  text(sign,W-M,y+165,24);
   return cv;
 }
 const toBlob=(cv,type)=>new Promise(r=>cv.toBlob(r,type));
+const fontsReady=async()=>{try{await Promise.all([400,600].map(w=>document.fonts.load(w+" 20px "+FONT,"حساب")))}catch(x){}};
 async function openDoc(id){
   const e=ents.find(x=>x.id===id);if(!e)return;
   const c=custs.find(x=>x.id===e.customer_id)||{name:(names[e.customer_id]||"").replace(/^\d+ - /,""),code:"",phone:""};
-  try{await Promise.all([400,600].map(w=>document.fonts.load(w+" 20px "+FONT,"حساب")))}catch(x){}
-  const cv=makeDoc(e,c),sale=e.type==="sale";
-  const base=(sale?"فاتورة مبيعات ":"إيصال استلام ")+((sale?e.invoice_no:e.receipt_no)||"");
+  await fontsReady();
+  const sale=e.type==="sale";
+  await showDoc(makeDoc(e,c),(sale?"فاتورة مبيعات ":"إيصال استلام ")+((sale?e.invoice_no:e.receipt_no)||""));
+}
+async function openVoucher(id){
+  const x=spays.find(v=>v.id===id);if(!x)return;
+  const v=sups.find(z=>z.id===x.supplier_id)||{name:"",address:"",phone:""};
+  await fontsReady();
+  const rows=[["رقم السند",String(x.voucher_no)],["التاريخ",dmy(x.date)],["وقت التسجيل",timeOf(x)],["اسم المورد",v.name],["العنوان",v.address||"-"],["رقم الهاتف",v.phone||"-"],["طريقة الدفع",(x.method!=="cash"?"تحويل - ":"")+METHODS[x.method]]];
+  if(x.note)rows.push(["ملاحظة",x.note]);
+  await showDoc(drawDoc("سند صرف",rows,"المبلغ المدفوع",x.amount,"توقيع المستلم: ................"),"سند صرف "+x.voucher_no);
+}
+async function showDoc(cv,base){
   const png=await toBlob(cv,"image/png");
   let pdf=null;if(window.jspdf){const w=420,h=w*cv.height/cv.width,d=new window.jspdf.jsPDF({unit:"pt",format:[w,h],orientation:h>w?"p":"l",compress:true});d.addImage(cv.toDataURL("image/jpeg",.92),"JPEG",0,0,w,h);pdf=d.output("blob")}
   docFile={base,png,pdf};
@@ -532,7 +644,7 @@ $("back").onclick=()=>{current=null;armed=null;render()};
 $("search").oninput=render;
 function go(v){
   view=v;current=null;armed=null;confirmKey="";$("sBtn").textContent="حفظ الفاتورة";
-  ["cMsg","sMsg","pMsg","vMsg","bMsg"].forEach(i=>$(i).textContent="");$("sPrint").hidden=$("pPrint").hidden=true;
+  ["sNew","bNew","oPrint"].forEach(i=>$(i).hidden=true);["cMsg","sMsg","pMsg","vMsg","bMsg","oMsg"].forEach(i=>$(i).textContent="");$("sPrint").hidden=$("pPrint").hidden=true;
   if(v==="cash")$("kDate").value=today();if(v==="add")$("search").value="";
   render();scrollTo(0,0);
 }
@@ -546,7 +658,7 @@ onSubmit("kDel",async()=>{
   const msg=$("kDelMsg"),id=$("kDel").dataset.id;msg.textContent="";
   if(!await passwordOk($("kDelPass").value,msg))return;
   if($("kDel").hidden||$("kDel").dataset.id!==id)return;
-  if(await save(()=>sb.from("entries").update({deleted:true}).eq("id",id),"kDelMsg"))closeKDel();
+  if(await save(()=>sb.from($("kDel").dataset.table).update({deleted:true}).eq("id",id),"kDelMsg"))closeKDel();
 });
 $("export").onclick=async()=>{
   const cell=v=>{let s=String(v??"");if(/^[=+\-@\t\r]/.test(s)&&typeof v!=="number")s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
@@ -655,20 +767,21 @@ async function all(table){
   const out=[];
   for(let from=0;;from+=1000){
     let q=sb.from(table).select("*").order("id").range(from,from+999);
-    if(table==="entries"||table==="purchases")q=q.eq("deleted",false);
+    if(table==="entries"||table==="purchases"||table==="supplier_payments")q=q.eq("deleted",false);
     const{data,error}=await q;if(error)throw error;
     out.push(...data);if(data.length<1000)return out;
   }
 }
 async function load(){
-  const[c,e,v,b]=await Promise.all([all("customers"),all("entries"),all("suppliers"),all("purchases")]);
+  const[c,e,v,b,it,sp]=await Promise.all([all("customers"),all("entries"),all("suppliers"),all("purchases"),all("items"),all("supplier_payments")]);
+  itemList=it.sort((a,z)=>a.created_at.localeCompare(z.created_at)||a.name.localeCompare(z.name,"ar"));spays=sp.map(x=>({...x,amount:Number(x.amount)}));
   sups=v.sort((a,z)=>a.name.localeCompare(z.name,"ar"));buys=b.map(x=>({...x,qty:Number(x.qty),price:Number(x.price)}));
   names=Object.fromEntries(c.map(x=>[x.id,x.code+" - "+x.name+(x.deleted?" (محذوف)":"")]));custs=c.filter(x=>!x.deleted);ents=e.map(x=>({...x,amount:Number(x.amount),qty:x.qty==null?null:Number(x.qty),price:x.price==null?null:Number(x.price)}));
   ready=true;fail("");render();
 }
 const refresh=()=>{if(ready&&!document.hidden)load().catch(()=>fail("مش قادرين نحدث البيانات. اتأكد من النت."))};
 function signedOut(){
-  ready=false;custs=[];ents=[];sups=[];buys=[];$("doc").hidden=true;["sale","pay","newSup","buy","newCust"].forEach(i=>$(i).reset());current=null;view="";closeDel();closeKDel();fail("");
+  ready=false;custs=[];ents=[];sups=[];buys=[];itemList=[];spays=[];$("doc").hidden=true;["sale","pay","newSup","buy","newCust","vouch"].forEach(i=>$(i).reset());current=null;view="";closeDel();closeKDel();fail("");
   ["home","detail"].forEach(i=>{$(i).hidden=true;$(i).style.display="none"});
   ["stmt","export","logout","pwBtn","pw"].forEach(i=>$(i).hidden=true);$("pw").reset();$("pwMsg").textContent="";$("login").hidden=false;
 }
