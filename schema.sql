@@ -45,3 +45,5 @@ create unique index if not exists customers_name_active on customers(name) where
 -- الموردين والمشتريات والوحدة ورقم الإيصال: اتطبقوا على Supabase في migration باسم suppliers_stock_units_receipt_numbers
 
 -- الأصناف وسندات الصرف: اتطبقوا على Supabase في migration باسم items_and_supplier_payments
+
+-- سجل تعديل الفواتير: اتطبق على Supabase في migration باسم invoice_edit_history
